@@ -511,6 +511,12 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <p>The second command printed two lines from the IR file:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-pc-linux-gnu"</code></pre></figure>
+<p>The <code>target triple</code> line is what made <code>llc</code> write x86 code. <code>clang</code> put it in the file, because it compiled for this machine. <code>llc</code> holds the backends of many CPU families (<code>llc --version</code> lists them) and chooses one in this order:</p>
+<ol>
+  <li>The flag <code>-mtriple=…</code>, if you give it. Section 1.7 uses it.</li>
+  <li>If not, the <code>target triple</code> line in the IR file.</li>
+  <li>If the file has none, the default of this <code>llc</code>, which is the machine it was built for. <code>llc --version</code> prints it as “Default target”.</li>
+</ol>
 <div class="box limit"><span class="tag">Take care</span><p>LLVM IR as a language is not tied to one CPU. But a file that <code>clang</code> wrote usually is: it names its target and holds details of that target. Section 1.7 shows IR without a target, and sends it to three CPUs.</p></div>
 
 <h3>1.6 Run IR directly, link IR, and the binary form</h3>
