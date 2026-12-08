@@ -197,8 +197,25 @@
 <p>Bitcode has two common uses. The first is link-time optimization: the compiler keeps bitcode in the object files, so the optimizer can see the whole program when it is linked. The second is to pass IR between tools, because bitcode is faster to read and write than the text.</p>
 <p>Some systems do use LLVM to compile at run time, for example the Julia language, and PostgreSQL for database queries. They build IR in memory, as in section 1.7, and compile it at once. They do not ship bitcode files to users the way Java ships <code>.class</code> files.</p>
 
-<h3>1.7 LLVM as a library: build IR from C++</h3>
-<p>So far you ran executables. Now your own program links the LLVM libraries and builds the same function in memory. This is what a frontend does after it has parsed its source text.</p>
+<h3>1.7 LLVM as a library: your own program makes the IR</h3>
+<p>This section makes one big change. In sections 1.1 to 1.6 the IR came from a C file: <code>clang</code> read <code>sum_relu.c</code> and wrote the IR. In this section there is no C file. A small program that you build makes the same IR.</p>
+<div class="box limit"><span class="tag">Take care</span><p>The program is written in C++, but this section is not about compiling C++ to IR. The C++ program takes the place of <code>clang</code>: it is the thing that <b>makes</b> IR. It has no input file.</p></div>
+<p>This is possible because LLVM is first a set of libraries. The tools that you ran are small programs that call these libraries. <code>clang</code> does three things:</p>
+<ol>
+  <li>It reads the C text and understands it.</li>
+  <li>It calls LLVM library functions that build the IR in memory, one instruction at a time.</li>
+  <li>It prints that IR as text (what <code>-S -emit-llvm</code> gave you), or it gives the IR to the optimizer and the backend.</li>
+</ol>
+<p>Your program does only steps 2 and 3. There is no step 1, because the function to build is written directly in its <code>main</code>.</p>
+<table>
+  <tr><th></th><th>Sections 1.1 to 1.6</th><th>This section</th></tr>
+  <tr><td>Input</td><td><code>sum_relu.c</code></td><td>None</td></tr>
+  <tr><td>Who makes the IR</td><td><code>clang</code></td><td><code>build_ir</code>, your program</td></tr>
+  <tr><td>How</td><td><code>clang</code> reads C, then calls the LLVM library</td><td>Your <code>main</code> calls the LLVM library</td></tr>
+  <tr><td>What uses the IR</td><td><code>opt</code>, <code>llc</code>, <code>lli</code></td><td>The same tools. Here: <code>llc</code></td></tr>
+</table>
+<p><b>Why do this?</b> Because each compiler that is not <code>clang</code> uses LLVM in this way: its own code reads its own language, and then it calls these functions. In the drawing of Part 0, this section is the box “Your own frontend”. MLIR is one more box in that drawing, and it does the same: the step that turns MLIR into LLVM IR in Part 4 is C++ code that calls this same builder.</p>
+<p>Read the program. The comment above each call shows the line of IR that the call makes:</p>
 {{file:examples/llvm/build_ir.cpp}}
 <table class="wrapfirst">
   <tr><th>Object</th><th>Role</th></tr>
@@ -207,7 +224,11 @@
   <tr><td><code>IRBuilder</code></td><td>A cursor. <code>SetInsertPoint</code> puts it at the end of a block, and each <code>Create…</code> call adds one instruction there and returns its value.</td></tr>
   <tr><td><code>verifyFunction</code></td><td>Checks that the IR you built follows the rules.</td></tr>
 </table>
-<p>Compile it against the libraries and run it. <code>llvm-config</code> prints the compiler and linker flags.</p>
+<p>Now two different things happen, in two commands:</p>
+<ol>
+  <li><b>Build your program.</b> This is a normal C++ build of a program that uses a library. <code>clang++</code> is here only a C++ compiler, and <code>g++</code> can do this step too. <code>llvm-config</code> prints the compiler and linker flags for the LLVM library.</li>
+  <li><b>Run your program.</b> It builds the function in memory and prints it.</li>
+</ol>
 {{cmd:irbuilder}}
 {{out:irbuilder|lang=llvm
 |note5=first block; the program named it
@@ -216,6 +237,9 @@
 |note8=0 if %isneg is 1, s if not
 |note9=return it
 }}
+<p>It is the same kind of text that <code>clang</code> wrote in section 1.1, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
+{{cmd:irbuilder-ldd}}
+{{out:irbuilder-ldd}}
 <p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
 <div class="tabs">
   <div class="tablist"><button type="button">x86-64</button><button type="button">AArch64 (Arm)</button><button type="button">RISC-V</button></div>

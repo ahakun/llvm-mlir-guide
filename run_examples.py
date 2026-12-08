@@ -79,6 +79,11 @@ STEPS = [
         f"clang++ {L}/build_ir.cpp {LLVM_FLAGS} -o out/build_ir",
         "./out/build_ir",
     ]),
+    ("irbuilder-ldd", [
+        "ldd out/build_ir | awk '/libLLVM/ {print $1}'",
+        "ldd $(which clang) | awk '/libLLVM/ {print $1}'",
+        "ldd $(which opt) | awk '/libLLVM/ {print $1}'",
+    ]),
     ("irbuilder-llc", [
         "./out/build_ir | llc -o - | grep -v '^\\s*\\.'",
     ]),
