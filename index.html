@@ -511,7 +511,8 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <p>The second command printed two lines from the IR file:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-pc-linux-gnu"</code></pre></figure>
-<p>The <code>target triple</code> line is what made <code>llc</code> write x86 code. <code>clang</code> put it in the file, because it compiled for this machine. <code>llc</code> holds the backends of many CPU families (<code>llc --version</code> lists them) and chooses one in this order:</p>
+<p>The <code>target triple</code> line is what made <code>llc</code> write x86 code. You did not ask <code>clang</code> for a target in section 1.1. With no flag, <code>clang</code> compiles for its default target, which is this machine, and writes that target into the file. <code>clang --version</code> prints it as “Target”. To ask for a different one, give <code>clang</code> the flag <code>--target=…</code>, for example <code>--target=aarch64-linux-gnu</code>.</p>
+<p><code>llc</code> holds the backends of many CPU families (<code>llc --version</code> lists them) and chooses one in this order:</p>
 <ol>
   <li>The flag <code>-mtriple=…</code>, if you give it. Section 1.7 uses it.</li>
   <li>If not, the <code>target triple</code> line in the IR file.</li>
