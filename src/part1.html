@@ -1,0 +1,163 @@
+<h2 id="part1">Part 1 — LLVM on its own</h2>
+<p>MLIR does not appear in this part. You take one C function through every LLVM tool, then you use LLVM as a library from C++.</p>
+<div class="box"><span class="tag">Before you type</span><p>Your terminal must be in the guide folder and must have the <code>PATH</code> line of the <a href="#setup">Setup</a> section. Check with <code>clang --version</code>: it must say 22.</p></div>
+
+<h3>1.1 From C to LLVM IR</h3>
+<p>The function adds two integers and replaces a negative result with zero. The same “add, then clamp at zero” idea comes back in every part of this guide.</p>
+{{file:examples/llvm/sum_relu.c}}
+<p>Ask <code>clang</code> to stop after the frontend and write the IR as text. Do it twice: without optimization (<code>-O0</code>) and with it (<code>-O2</code>).</p>
+{{cmd:c-to-ir}}
+<p>This is the function in the <code>-O0</code> file:</p>
+{{file:out/sum_relu.O0.ll|fn=sum_relu}}
+<p>How to read it:</p>
+<table class="wrapfirst">
+  <tr><th>You see</th><th>It means</th></tr>
+  <tr><td><code>define … i32 @sum_relu(i32 … %0, i32 … %1)</code></td><td>A function that returns a 32-bit integer (<code>i32</code>) and takes two. Names with <code>@</code> are global. Names with <code>%</code> are local to the function.</td></tr>
+  <tr><td><code>%3 = alloca i32</code></td><td>Reserve room for one <code>i32</code> on the stack. <code>%3</code> is the address. There are three, for <code>a</code>, <code>b</code> and <code>s</code>.</td></tr>
+  <tr><td><code>store</code>, <code>load</code></td><td>Write a value to an address, read a value from an address.</td></tr>
+  <tr><td><code>%8 = add nsw i32 %6, %7</code></td><td>Integer add. <code>nsw</code> means “no signed wrap”: C says that signed overflow does not happen, and the frontend records that fact for the optimizer.</td></tr>
+  <tr><td><code>%10 = icmp slt i32 %9, 0</code></td><td>Integer compare, “signed less than”. The result is one bit (<code>i1</code>).</td></tr>
+  <tr><td><code>br i1 %10, label %11, label %12</code></td><td>Jump to block <code>11</code> if the bit is 1, to block <code>12</code> if it is 0.</td></tr>
+  <tr><td><code>11:</code> and <code>12:</code></td><td>Labels. Each starts a new <b>basic block</b>.</td></tr>
+  <tr><td><code>ret i32 %13</code></td><td>Return.</td></tr>
+</table>
+<p>The numbers are automatic names. The two parameters are <code>%0</code> and <code>%1</code>, the first block is <code>2</code>, and the count continues from there.</p>
+<p>These are the nouns of LLVM IR:</p>
+<table>
+  <tr><th>Noun</th><th>What it is</th><th>In this example</th></tr>
+  <tr><td>Module</td><td>Everything in one IR file</td><td>The whole <code>.ll</code> file, made from one <code>.c</code> file</td></tr>
+  <tr><td>Function</td><td>A callable unit</td><td><code>@sum_relu</code></td></tr>
+  <tr><td>Basic block</td><td>Straight-line code. Execution enters at the top and leaves only through the last instruction.</td><td>Three: the unnamed first block, <code>11</code> and <code>12</code></td></tr>
+  <tr><td>Instruction</td><td>One operation</td><td>Each line in a block</td></tr>
+  <tr><td>Value</td><td>The result of an instruction. It is given once and never changes.</td><td><code>%8</code>, <code>%10</code></td></tr>
+</table>
+<p>“Given once and never changes” has a name: <b>static single assignment</b>, or <b>SSA</b>. It makes the optimizer's work simple, because a name always means the same thing. Section 1.3 shows what happens when the C code assigns a variable twice.</p>
+<details><summary>The whole <code>-O0</code> file</summary>
+<p>Around the function, the file records the CPU that <code>clang</code> aimed at (<code>target triple</code>), function attributes, and metadata lines that start with <code>!</code>. You can ignore them for now.</p>
+{{file:out/sum_relu.O0.ll}}
+</details>
+
+<h3>1.2 The optimizer at work</h3>
+<p>The same function from the <code>-O2</code> file:</p>
+{{file:out/sum_relu.O2.ll|fn=sum_relu}}
+<p>Sixteen instructions became three. The stack slots are gone, the branch is gone, and the three basic blocks became one. <code>@llvm.smax.i32</code> is an <b>intrinsic</b>: a function that LLVM itself knows the meaning of. This one is “signed maximum”. The function is now <code>max(a + b, 0)</code>.</p>
+<p>The first line also has something new, <code>range(i32 0, -2147483648)</code>. It is a fact that the optimizer proved and wrote down for later steps: the result is never negative.</p>
+<p>Nobody wrote a rule “turn this C function into a max”. The result comes from many small, general steps. The next section runs three of them by hand.</p>
+
+<h3>1.3 Passes: the optimizer is a list of small rewrites</h3>
+<p>A <b>pass</b> is one step of the optimizer. It reads the IR and maybe changes it. <code>opt</code> is the tool that runs the passes you name.</p>
+<p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag leaves the mark out.</p>
+{{cmd:mem2reg}}
+<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly:</p>
+{{file:out/sum_relu.mem2reg.ll|fn=sum_relu}}
+<p>Look at the <code>phi</code> line. In the C code, <code>s</code> is assigned twice. In SSA a value is given once, so there are two values: <code>%3</code> (the sum) and the constant <code>0</code>. Where the two paths meet, <code>phi</code> picks one:</p>
+<div class="box"><span class="tag">How to read phi</span><p><code>%.0 = phi i32 [ 0, %5 ], [ %3, %2 ]</code> means: “<code>%.0</code> is <code>0</code> if we came here from block <code>5</code>, and <code>%3</code> if we came here from block <code>2</code>.”</p></div>
+<p>Now run three passes, one after the other:</p>
+{{cmd:three-passes}}
+{{file:out/sum_relu.three.ll|fn=sum_relu}}
+<p><code>simplifycfg</code> removed the branch (“CFG” is the control-flow graph, the picture of blocks and jumps). <code>instcombine</code> recognised the pattern as a maximum. Three passes gave the form that <code>-O2</code> gave.</p>
+<p><code>-O2</code> is such a list, only longer. You can print it:</p>
+{{cmd:o2-pipeline}}
+{{out:o2-pipeline}}
+<p>On this LLVM version the printed <code>-O2</code> pipeline has {{inline:o2-pipeline}} comma-separated entries.</p>
+
+<h3>1.4 A loop in SSA</h3>
+<p>A loop changes its variables on every turn. This is how SSA writes that down.</p>
+{{file:examples/llvm/sum_to.c}}
+{{cmd:loop}}
+{{file:out/sum_to.mem2reg.ll|fn=sum_to}}
+<p>Block <code>2</code> is the loop header. It has two <code>phi</code> lines, one for <code>s</code> and one for <code>i</code>. Each says: “take <code>0</code> if we came from the start (block <code>1</code>), take the updated value if we came around the loop (block <code>6</code>).”</p>
+<details><summary>What <code>-O2</code> does to this loop</summary>
+{{file:out/sum_to.O2.ll|fn=sum_to}}
+<p>There is no loop any more. The optimizer worked out a formula for the sum and computes it with one multiplication. <code>i33</code> is a 33-bit integer: LLVM integers can have any width, and the optimizer chose this one so that the formula gives the same result as the loop.</p>
+</details>
+
+<h3>1.5 The backend: from IR to machine code</h3>
+<p><code>llc</code> runs a backend. It picks real CPU instructions for each IR instruction. This step is called <b>instruction selection</b>.</p>
+{{cmd:backend}}
+{{file:out/sum_relu.x86.s|nodir}}
+<p><code>leal</code> does the add. <code>testl</code> and <code>cmovgl</code> (“move if greater”) do the maximum without a jump. The IR said <code>smax</code>; the backend chose how this CPU does it.</p>
+<p>The second command printed two lines from the IR file:</p>
+{{out:backend}}
+<div class="box limit"><span class="tag">Take care</span><p>LLVM IR as a language is not tied to one CPU. But a file that <code>clang</code> wrote usually is: it names its target and holds details of that target. Section 1.7 shows IR without a target, and sends it to three CPUs.</p></div>
+
+<h3>1.6 Run IR directly, link IR, and the binary form</h3>
+<p>A second file calls the function and returns its result as the exit code of the program:</p>
+{{file:examples/llvm/main.c}}
+<p>Compile it to IR, join the two IR files into one, and run the result with <code>lli</code>. There is no assembler step and no linker step.</p>
+{{cmd:jit}}
+{{out:jit}}
+<p><code>clang</code> also accepts IR as its input. It starts its pipeline in the middle and gives you a normal executable:</p>
+{{cmd:native}}
+{{out:native}}
+<p>The binary form of IR is called bitcode. The two forms hold the same data, and the tools read both:</p>
+{{cmd:bitcode}}
+{{out:bitcode}}
+<h4>Is bitcode like Java bytecode?</h4>
+<p>Only partly. The form is similar: both are a compact binary encoding of a program in a middle form, between source code and machine code. And LLVM can compile that form at the moment it runs, which is what <code>lli</code> did above. The role is different:</p>
+<table class="wrapfirst">
+  <tr><th></th><th>Java bytecode</th><th>LLVM bitcode</th></tr>
+  <tr><td>Main role</td><td>The format that you ship. The Java virtual machine of each user runs it.</td><td>A storage format inside the compiler toolchain. You normally ship machine code.</td></tr>
+  <tr><td>When machine code is made</td><td>On the machine of the user, while the program runs</td><td>On the machine of the developer, before shipping</td></tr>
+  <tr><td>Tied to one CPU?</td><td>No. One <code>.class</code> file runs everywhere.</td><td>Usually yes. A file from <code>clang</code> names its target and holds details of it (section 1.5).</td></tr>
+  <tr><td>Needs a runtime?</td><td>Yes: the virtual machine, with its memory management and class loading</td><td>No. It is only code. There is no virtual machine behind it.</td></tr>
+</table>
+<p>The LLVM home page says it directly: “Despite its name, LLVM has little to do with traditional virtual machines.”</p>
+<p>Bitcode has two common uses. The first is link-time optimization: the compiler keeps bitcode in the object files, so the optimizer can see the whole program when it is linked. The second is to pass IR between tools, because bitcode is faster to read and write than the text.</p>
+<p>Some systems do use LLVM to compile at run time, for example the Julia language, and PostgreSQL for database queries. They build IR in memory, as in section 1.7, and compile it at once. They do not ship bitcode files to users the way Java ships <code>.class</code> files.</p>
+
+<h3>1.7 LLVM as a library: build IR from C++</h3>
+<p>So far you ran executables. Now your own program links the LLVM libraries and builds the same function in memory. This is what a frontend does after it has parsed its source text.</p>
+{{file:examples/llvm/build_ir.cpp}}
+<table class="wrapfirst">
+  <tr><th>Object</th><th>Role</th></tr>
+  <tr><td><code>LLVMContext</code></td><td>Owns the things that are shared, such as types and constants. You make one and pass it around.</td></tr>
+  <tr><td><code>Module</code></td><td>The container for functions. It is the in-memory form of a <code>.ll</code> file.</td></tr>
+  <tr><td><code>IRBuilder</code></td><td>A cursor. <code>SetInsertPoint</code> puts it at the end of a block, and each <code>Create…</code> call adds one instruction there and returns its value.</td></tr>
+  <tr><td><code>verifyFunction</code></td><td>Checks that the IR you built follows the rules.</td></tr>
+</table>
+<p>Compile it against the libraries and run it. <code>llvm-config</code> prints the compiler and linker flags.</p>
+{{cmd:irbuilder}}
+{{out:irbuilder|lang=llvm}}
+<p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
+<div class="tabs">
+  <div class="tablist"><button type="button">x86-64</button><button type="button">AArch64 (Arm)</button><button type="button">RISC-V</button></div>
+  <div class="panel">{{cmd:irbuilder-llc}}{{out:irbuilder-llc|lang=asm}}</div>
+  <div class="panel">{{cmd:irbuilder-arm64}}{{out:irbuilder-arm64|lang=asm}}</div>
+  <div class="panel">{{cmd:irbuilder-riscv}}{{out:irbuilder-riscv|lang=asm}}</div>
+</div>
+<div class="box key"><span class="tag">This is the point of LLVM</span><p>Your program is now a small compiler frontend. You wrote no code for any CPU, and you got code for three. Everything to the right of “LLVM IR” in the drawing of Part 0 came from the library.</p></div>
+
+<h3>1.8 Your own pass, loaded as a plugin</h3>
+<p>You can also add a step to the optimizer. This pass changes nothing. It counts the blocks and instructions of each function.</p>
+{{file:examples/llvm/count_pass.cpp}}
+<table class="wrapfirst">
+  <tr><th>Part of the file</th><th>Role</th></tr>
+  <tr><td><code>struct CountInstrs</code> with <code>run(Function &amp;, …)</code></td><td>The pass. The pass manager calls <code>run</code> once for each function.</td></tr>
+  <tr><td><code>PreservedAnalyses::all()</code></td><td>The return value tells the pass manager what the pass left intact. This pass changed nothing, so everything is intact.</td></tr>
+  <tr><td><code>llvmGetPassPluginInfo</code></td><td>The entry point of the plugin. <code>opt</code> loads the shared library, calls this function, and learns that the name <code>count-instrs</code> means this pass.</td></tr>
+</table>
+<p>Build it as a shared library. Then run a pipeline of three steps: count, <code>mem2reg</code>, count again.</p>
+{{cmd:plugin}}
+{{out:plugin}}
+<p><code>mem2reg</code> took the function from 16 instructions to 6, and your pass measured it. A pass is only a class until something registers it under a name and something puts that name in a pipeline.</p>
+
+<h3>1.9 What you have now</h3>
+<table>
+  <tr><th>Word</th><th>Meaning</th><th>Seen in</th></tr>
+  <tr><td>Frontend</td><td>Builds IR from source</td><td><code>clang</code> (1.1), your program (1.7)</td></tr>
+  <tr><td>Module, function, basic block, instruction, value</td><td>The parts of LLVM IR, from large to small</td><td>1.1</td></tr>
+  <tr><td>SSA, phi</td><td>Each value is given once; <code>phi</code> picks a value where paths meet</td><td>1.3, 1.4</td></tr>
+  <tr><td>Pass, pass manager, pipeline</td><td>A rewrite step; the thing that runs steps; an ordered list of steps</td><td>1.3, 1.8</td></tr>
+  <tr><td>Intrinsic</td><td>A function that LLVM knows the meaning of</td><td><code>@llvm.smax.i32</code> (1.2)</td></tr>
+  <tr><td>Backend, target, instruction selection</td><td>The code generator for one CPU family; that CPU family; the choice of CPU instructions</td><td>1.5, 1.7</td></tr>
+  <tr><td>Bitcode</td><td>The binary form of IR</td><td>1.6</td></tr>
+</table>
+<details class="quiz"><summary>Check yourself</summary>
+<ol>
+  <li><b>Why does the <code>-O0</code> IR use <code>alloca</code>, <code>store</code> and <code>load</code> for <code>s</code>?</b><br>It is the simplest thing a frontend can do: one stack slot for each variable. The frontend does not have to think about SSA for variables. <code>mem2reg</code> cleans it up later.</li>
+  <li><b>Which tool does each job: IR to IR, IR to assembly, run IR?</b><br><code>opt</code>, <code>llc</code>, <code>lli</code>.</li>
+  <li><b>What does <code>phi i32 [ 0, %1 ], [ %7, %6 ]</code> mean?</b><br>The value is <code>0</code> if the previous block was <code>1</code>, and <code>%7</code> if the previous block was <code>6</code>.</li>
+  <li><b>Try it.</b> Copy <code>examples/llvm/sum_relu.c</code>, change <code>s = 0;</code> to <code>s = -s;</code>, and look at the <code>-O2</code> IR. What do you expect?<br>The body is again an add and one intrinsic call. This time the intrinsic is <code>@llvm.abs.i32</code>, the absolute value.</li>
+</ol>
+</details>

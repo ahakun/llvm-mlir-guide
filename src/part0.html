@@ -1,0 +1,100 @@
+<h2 id="part0">Part 0 — The map</h2>
+<p>This part uses no code. It gives you the picture that the other parts fill in.</p>
+
+<h3>A compiler is a converter with a middle format</h3>
+<p>A compiler is a program that reads one file format and writes another: source text goes in, machine code comes out. Inside, it is a data pipeline with three stages:</p>
+<table>
+  <tr><th>Stage</th><th>What it does</th><th>You already know it as</th></tr>
+  <tr><td>Frontend</td><td>Reads source text and builds a data structure in memory.</td><td>A parser</td></tr>
+  <tr><td>Optimizer</td><td>Rewrites that data structure into a better one that does the same thing. It does this in many small steps.</td><td>A set of automatic refactoring tools</td></tr>
+  <tr><td>Backend</td><td>Writes the data structure out as instructions for one kind of CPU.</td><td>A serializer, or a code generator</td></tr>
+</table>
+<p>The data structure in the middle is the <b>intermediate representation</b>, or <b>IR</b>. It is the most important idea in this guide.</p>
+<p>The reason for a shared IR is arithmetic. With 4 languages and 3 CPUs you need 12 direct converters. With a shared IR you need 4 frontends and 3 backends, and all the languages share one optimizer.</p>
+<svg class="diagram" viewBox="0 0 780 216" width="780" height="216" role="img" aria-label="Four frontends produce LLVM IR; three backends consume it">
+  <defs><marker id="tip" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#1f2328"/></marker></defs>
+  <rect x="6" y="8" width="230" height="38" rx="7"/><text x="18" y="32">C and C++, through clang</text>
+  <rect x="6" y="60" width="230" height="38" rx="7"/><text x="18" y="84">Rust, through rustc</text>
+  <rect x="6" y="112" width="230" height="38" rx="7"/><text x="18" y="136">Your own frontend (Part 1)</text>
+  <rect x="6" y="164" width="230" height="38" rx="7"/><text x="18" y="188">MLIR dialects (Parts 2 to 4)</text>
+  <rect class="ir" x="320" y="62" width="150" height="86" rx="9"/><text x="358" y="101" font-weight="700">LLVM IR</text><text x="341" y="121">+ the optimizer</text>
+  <rect x="560" y="26" width="210" height="38" rx="7"/><text x="572" y="50">x86-64 machine code</text>
+  <rect x="560" y="86" width="210" height="38" rx="7"/><text x="572" y="110">AArch64 machine code</text>
+  <rect x="560" y="146" width="210" height="38" rx="7"/><text x="572" y="170">RISC-V machine code</text>
+  <line x1="236" y1="27" x2="320" y2="78" marker-end="url(#tip)"/>
+  <line x1="236" y1="79" x2="320" y2="96" marker-end="url(#tip)"/>
+  <line x1="236" y1="131" x2="320" y2="114" marker-end="url(#tip)"/>
+  <line x1="236" y1="183" x2="320" y2="132" marker-end="url(#tip)"/>
+  <line x1="470" y1="88" x2="560" y2="45" marker-end="url(#tip)"/>
+  <line x1="470" y1="105" x2="560" y2="105" marker-end="url(#tip)"/>
+  <line x1="470" y1="122" x2="560" y2="165" marker-end="url(#tip)"/>
+</svg>
+<p>You will see both halves of this drawing for real. In Part 1 one short C++ program becomes a frontend, and its output becomes code for all three CPUs.</p>
+
+<h3>What LLVM is</h3>
+<p>The LLVM home page says: “The LLVM Project is a collection of modular and reusable compiler and toolchain technologies.” In software terms it is three kinds of thing:</p>
+<table class="wrapfirst">
+  <tr><th>Kind of thing</th><th>What</th><th>Familiar comparison</th></tr>
+  <tr><td>C++ libraries</td><td>The IR data structures, the optimizer, and one backend per CPU family. On this machine they are under <code>/usr/lib/llvm-22</code>.</td><td>A library such as libcurl. You link it into your own program and call it.</td></tr>
+  <tr><td>A file format</td><td>LLVM IR. It has a text form (<code>.ll</code>) and a binary form (<code>.bc</code>, “bitcode”) of the same data.</td><td>One data model with a text encoding and a binary encoding.</td></tr>
+  <tr><td>Small executables</td><td>Command-line tools. Each one is a thin <code>main()</code> around the libraries.</td><td><code>git</code>: one core, many commands.</td></tr>
+</table>
+<p>The executables you will use:</p>
+<table>
+  <tr><th>Tool</th><th>Input → output</th><th>Role</th></tr>
+  <tr><td><code>clang</code></td><td>C or C++ → LLVM IR → machine code</td><td>The C frontend. It is also a driver: it runs the optimizer, the backend and the linker for you.</td></tr>
+  <tr><td><code>opt</code></td><td>LLVM IR → LLVM IR</td><td>Runs the optimizer steps (“passes”) that you name.</td></tr>
+  <tr><td><code>llc</code></td><td>LLVM IR → assembly or object file</td><td>Runs a backend.</td></tr>
+  <tr><td><code>lli</code></td><td>LLVM IR → runs it</td><td>Executes IR directly, without a separate compile step.</td></tr>
+  <tr><td><code>llvm-as</code>, <code>llvm-dis</code></td><td><code>.ll</code> ↔ <code>.bc</code></td><td>Convert between the text form and the binary form.</td></tr>
+  <tr><td><code>llvm-link</code></td><td>several IR files → one</td><td>Joins IR files.</td></tr>
+  <tr><td><code>llvm-config</code></td><td>prints compiler flags</td><td>Tells your build how to compile and link against the LLVM libraries, like <code>pkg-config</code>.</td></tr>
+  <tr><td><code>FileCheck</code></td><td>text + expected patterns → pass or fail</td><td>The assertion tool for compiler tests.</td></tr>
+</table>
+<div class="box key"><span class="tag">Remember</span><p>LLVM is not a compiler that you run. <code>clang</code> is the C compiler. LLVM is what <code>clang</code> is built from, and what you can build your own compiler from.</p></div>
+<div class="box limit"><span class="tag">Where the comparison stops</span><p>LLVM IR is more than a passive file format. Every instruction has an exact meaning. The optimizer may change the IR only if the program still behaves the same.</p></div>
+
+<h3>What MLIR is</h3>
+<p>MLIR means Multi-Level Intermediate Representation. It is a sub-project of LLVM and lives in the same source repository. Its home page calls it “a novel approach to building reusable and extensible compiler infrastructure”.</p>
+<p>LLVM IR is one fixed vocabulary of low-level instructions: add two numbers, load from memory, jump. MLIR does not give you a vocabulary. It gives you a kit to define vocabularies, called <b>dialects</b>, and one engine that can parse, print, check and rewrite all of them.</p>
+<div class="box"><span class="tag">Think of it as</span><p>LLVM IR is like one fixed file format. MLIR is like a schema framework such as Protocol Buffers: you declare your own message types, and the parser, printer and validator are generated for you.</p></div>
+<div class="box limit"><span class="tag">Where the comparison stops</span><p>MLIR also gives you the engine that transforms the data, and dialects from different authors can be mixed in one file. A schema framework does neither.</p></div>
+<table>
+  <tr><th>Tool</th><th>Input → output</th><th>Role</th></tr>
+  <tr><td><code>mlir-opt</code></td><td>MLIR → MLIR</td><td>The same job as <code>opt</code>, for MLIR: runs the passes that you name.</td></tr>
+  <tr><td><code>mlir-translate</code></td><td>MLIR ↔ another format</td><td>Exports MLIR to LLVM IR, among others.</td></tr>
+  <tr><td><code>mlir-tblgen</code></td><td><code>.td</code> declarations → C++ source</td><td>A code generator that runs when you build your dialect, like <code>protoc</code>.</td></tr>
+</table>
+<p>You do not run <code>mlir-tblgen</code> by hand. When you define a dialect, you describe each operation in a few lines of a declaration file (<code>.td</code>). The build runs <code>mlir-tblgen</code> on that file, and it writes the C++ that every operation needs: the class, the functions that read its operands, the parser and the printer for its text form, and the basic checks. You write by hand only the logic that is special to your operation. Sections 3.1 and 3.4 show a declaration and what comes out of it.</p>
+
+<h3>How they fit together</h3>
+<p>A compiler built with both starts in a high-level dialect and goes down in steps. MLIR does the first part of the trip. LLVM does the last part.</p>
+<div class="flow">
+  <div class="node">Your dialect<small>for example <code>nnsimple</code>: “add two tensors”</small></div>
+  <div class="edge">your passes</div>
+  <div class="node">Dialects that ship with MLIR<small>arrays, buffers, loops, branches</small></div>
+  <div class="edge">mlir-opt passes</div>
+  <div class="node">The <code>llvm</code> dialect<small>the LLVM instructions, as MLIR operations</small></div>
+  <div class="edge">mlir-translate</div>
+  <div class="node">LLVM IR<small>Part 1</small></div>
+  <div class="edge">opt, llc</div>
+  <div class="node">Machine code</div>
+</div>
+<p>MLIR does not replace LLVM. It sits above it. Part 4 walks this whole line with one small computation and real output at each step below the first.</p>
+<p>The third box needs a word. The MLIR tools work only on MLIR operations, so MLIR has one dialect that copies the instruction set of LLVM IR: for each LLVM instruction there is an MLIR operation with the same meaning, such as <code>llvm.add</code> for <code>add</code>. It is the exit door. The passes lower a program until it uses only these operations, and then <code>mlir-translate</code> writes it out as real LLVM IR, one operation to one instruction. Section 2.5 shows the same function in both forms.</p>
+
+<h3>Library, framework, executable: who calls whom</h3>
+<table class="wrapfirst">
+  <tr><th>You use…</th><th>…mostly as a</th><th>What that means</th><th>Where you see it</th></tr>
+  <tr><td>LLVM</td><td>library</td><td>Your code is in charge. It calls LLVM to build IR, optimize it and emit code.</td><td>Part 1, “LLVM as a library”</td></tr>
+  <tr><td>MLIR</td><td>framework</td><td>You register operations, checks and rewrite rules. The MLIR engine calls your code at the right time.</td><td>Part 3. The whole <code>main()</code> of the nnsimple tool is 18 lines.</td></tr>
+  <tr><td>Both</td><td>set of executables</td><td>You run ready-made tools on files. No C++ needed.</td><td>Parts 1, 2 and 4</td></tr>
+</table>
+
+<details class="quiz"><summary>Check yourself</summary>
+<ol>
+  <li><b>Is <code>clang</code> a frontend, an optimizer or a backend?</b><br>A frontend for C and C++. It is also a driver that calls the LLVM optimizer and backend, so one command gives you machine code.</li>
+  <li><b>Five languages already use LLVM. A new CPU appears. How many backends must be written?</b><br>One. All five languages produce LLVM IR, and the new backend reads LLVM IR.</li>
+  <li><b>True or false: “MLIR is an IR.”</b><br>Not exactly. MLIR is a kit for defining IRs. Each dialect is a piece of IR vocabulary.</li>
+</ol>
+</details>

@@ -1,0 +1,62 @@
+<h1>LLVM and MLIR from zero</h1>
+<p class="lead">What they are, how real code that uses them looks, and how they work together to build a compiler. Hands-on, for a C++ or Python programmer with no compiler background.</p>
+
+<h3 id="how-to-use">How to use this guide</h3>
+<p>The guide is made to be done, not only read. Type each command yourself and compare what you get with the output shown under it.</p>
+<p>No code on this page was typed into the page. Each block is read from a file when the page is built, and its label says where it comes from:</p>
+<table class="wrapfirst">
+  <tr><th>Label</th><th>Meaning</th></tr>
+  <tr><td><span class="badge ran">ran here</span></td><td>Output that a tool produced on this machine. You get the same if you run the command above it.</td></tr>
+  <tr><td><span class="badge example">example file</span></td><td>A small input file written for this guide. It is in <code>examples/</code> and the commands use it.</td></tr>
+  <tr><td><span class="badge repo">nnsimple repo</span></td><td>Source code copied from the <code>nnsimple-exercises</code> repository (commit <code>@@COMMIT@@</code>). Parts 3 and 4 build this code and run it. What it prints has the label <span class="badge ran">ran here</span>.</td></tr>
+</table>
+
+<h2 id="setup">Setup — do this first</h2>
+<p>The whole guide uses one version of the tools: LLVM, MLIR and clang 22.1.8. This section says where the guide comes from, what is installed, and gives the one line that your terminal needs before any command of the guide.</p>
+
+<h3>Where the guide and the example come from</h3>
+<p>The guide is a git repository: this page, its sources, the example files and the two scripts. It is a private repository on GitHub, so you must be logged in to GitHub as its owner, or as someone that the owner invited. The example dialect of Parts 3 and 4 is a public repository. The commands of the guide expect the two folders next to each other:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mkdir -p ~/llvm-learning &amp;&amp; cd ~/llvm-learning</span>
+<span class="prompt">$ </span><span class="line">git clone https://github.com/ahakun/llvm-mlir-guide</span>
+<span class="prompt">$ </span><span class="line">git clone https://github.com/moshehoori/nnsimple-exercises</span>
+<span class="prompt">$ </span><span class="line">cd llvm-mlir-guide</span></pre></div>
+<p>Then open <code>index.html</code> in a browser. That is this page. The names of the two folders do not matter, only that they are next to each other. In this guide, <b>the guide folder</b> means the folder that holds <code>index.html</code>. On the machine where the guide was written, the two folders are <code>~/Downloads/llvm_mlir_guide</code> and <code>~/Downloads/nnsimple-exercises</code>.</p>
+<p>The guide was made with commit <code>@@COMMIT@@</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later.</p>
+
+<h3>What is installed on this machine</h3>
+<p>The package source of this machine, for Ubuntu 24.04, stops at version 20. So the packages of version 22 come from the package repository of the LLVM project, <code>apt.llvm.org</code>. These commands added that repository and installed the packages. They are already done here. They are shown as a record, and for the day you set up another machine. <code>noble</code> in the second command is the name of Ubuntu 24.04.</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc</span>
+<span class="prompt">$ </span><span class="line">echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | sudo tee /etc/apt/sources.list.d/llvm-22.list</span>
+<span class="prompt">$ </span><span class="line">sudo apt update</span>
+<span class="prompt">$ </span><span class="line">sudo apt install clang-22 llvm-22 llvm-22-dev llvm-22-tools mlir-22-tools libmlir-22-dev</span></pre></div>
+<table class="wrapfirst">
+  <tr><th>Package</th><th>What it gives you</th><th>Used in</th></tr>
+  <tr><td><code>clang-22</code></td><td>The C and C++ compiler: <code>clang</code>, <code>clang++</code></td><td>Parts 1, 3, 4</td></tr>
+  <tr><td><code>llvm-22</code></td><td>The LLVM tools: <code>opt</code>, <code>llc</code>, <code>lli</code>, <code>llvm-as</code>, <code>llvm-dis</code>, <code>llvm-link</code>, <code>llvm-config</code></td><td>Parts 1, 4</td></tr>
+  <tr><td><code>llvm-22-dev</code></td><td>The LLVM headers, to compile your own C++ against LLVM</td><td>Sections 1.7, 1.8, Part 3</td></tr>
+  <tr><td><code>llvm-22-tools</code></td><td>The test tools: <code>FileCheck</code>, <code>lit</code></td><td>Sections 2.4, 3.12</td></tr>
+  <tr><td><code>mlir-22-tools</code></td><td>The MLIR tools: <code>mlir-opt</code>, <code>mlir-translate</code>, <code>mlir-tblgen</code></td><td>Parts 2, 3, 4</td></tr>
+  <tr><td><code>libmlir-22-dev</code></td><td>The MLIR headers, libraries, <code>.td</code> files and CMake files, to build a dialect</td><td>Part 3</td></tr>
+</table>
+<p>Everything of version 22 is in one folder, <code>/usr/lib/llvm-22</code>: the tools in <code>bin</code>, the headers in <code>include</code>, the libraries in <code>lib</code>.</p>
+<p>The build of Part 3 also uses <code>cmake</code> and <code>ninja</code> (the Ubuntu packages <code>cmake</code> and <code>ninja-build</code>), and the two scripts use <code>python3</code>. They were on this machine already.</p>
+
+<h3>One line for your terminal: the PATH</h3>
+<p>The packages install each tool under two names. In <code>/usr/bin</code> the name has a version at the end, such as <code>clang-22</code> and <code>opt-22</code>. In <code>/usr/lib/llvm-22/bin</code> the name is plain: <code>clang</code>, <code>opt</code>, <code>mlir-opt</code>. This guide uses the plain names, as the LLVM documentation and the nnsimple repository do. So your terminal must look in that folder first:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">export PATH=/usr/lib/llvm-22/bin:$PATH</span></pre></div>
+<p>That line holds for the terminal in which you type it. To have it in every new terminal, put it at the end of <code>~/.bashrc</code> once:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">echo 'export PATH=/usr/lib/llvm-22/bin:$PATH' &gt;&gt; ~/.bashrc</span></pre></div>
+<p>Now check. The three tools must say 22.1.8, and <code>which</code> must show the folder of version 22:</p>
+{{cmd:setup-check}}
+{{out:setup-check}}
+<div class="box limit"><span class="tag">If the line is missing in a terminal</span><p>You see one of two things. A command such as <code>opt</code> or <code>mlir-opt</code> gives “command not found”. Or <code>clang --version</code> says 18: Ubuntu's own clang 18 is also on this machine, and without the line the plain name <code>clang</code> means that one. In both cases, type the <code>export</code> line again.</p></div>
+
+<h3>Work through it by hand</h3>
+<ul>
+  <li>Open a terminal in the guide folder. Every dark command box runs from there, as written.</li>
+  <li>Inside a part, run the boxes in the order of the page. Later commands read files that earlier commands made.</li>
+  <li>The input files are in <code>examples/</code>. The results go to <code>out/</code>. After a fresh clone that folder is empty, and your commands fill it. A command that you run again writes its file again.</li>
+  <li>Compare what your terminal prints with the block under the command that has the label <span class="badge ran">ran here</span>.</li>
+  <li>The “Try it” questions at the end of each part ask you to change something and predict the result.</li>
+</ul>
+<p>Two scripts do the same work without you: <code>python3 run_examples.py</code> runs every command of the guide again, and <code>python3 build.py</code> rebuilds this page from the results.</p>

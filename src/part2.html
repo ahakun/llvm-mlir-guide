@@ -1,0 +1,151 @@
+<h2 id="part2">Part 2 — Why MLIR, and MLIR hands-on</h2>
+<p>This part uses only the dialects that ship with MLIR and the tools <code>mlir-opt</code> and <code>mlir-translate</code>. You write no C++.</p>
+<div class="box"><span class="tag">Before you type</span><p>As in Part 1: the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. Check with <code>mlir-opt --version</code>: it must say 22.</p></div>
+
+<h3>2.1 What LLVM IR cannot say</h3>
+<p>Take a job from machine learning: add two small arrays (“tensors”) of three numbers, element by element, and clamp each result at zero. Part 4 builds this step by step. Here is the heart of it once it has reached LLVM IR:</p>
+{{file:out/kernel.7.ll|lines=49-78|expect=49:}}
+<p>It is correct, and LLVM can turn it into fast code. But look at what is no longer there:</p>
+<ul>
+  <li>Nothing says “tensor”, or that its shape is 1 by 3. There are only pointers and integers.</li>
+  <li>Nothing says “add every element”. There are loads, multiplies, a branch back.</li>
+  <li>Nothing says “this add is followed by a clamp”. A rule such as “merge an add and a clamp into one operation” is one line when the IR still says <i>add</i> and <i>clamp</i>. Down here you would first have to rediscover them.</li>
+</ul>
+<p>So compilers for such domains keep a higher-level IR above LLVM IR, and optimize there first. Before MLIR, each project built that upper IR, and all the machinery around it, from nothing. The MLIR home page states the aim: “MLIR aims to address software fragmentation, improve compilation for heterogeneous hardware, significantly reduce the cost of building domain specific compilers, and aid in connecting existing compilers together.”</p>
+<div class="box key"><span class="tag">In one sentence</span><p>MLIR lets you keep the high-level facts for as long as they are useful, and gives you the shared machinery to step down to LLVM IR when they are not.</p></div>
+
+<h3>2.2 Everything is an operation</h3>
+<p>Here is the function from Part 1 again, this time written in MLIR. It uses two dialects: <code>func</code> for the function and <code>arith</code> for the arithmetic.</p>
+{{file:examples/mlir/scalars.mlir}}
+<p><code>mlir-opt</code> with no pass named does three things: parse the file, check it, print it.</p>
+{{cmd:mlir-roundtrip}}
+{{out:mlir-roundtrip|lang=mlir}}
+<p>The names changed (<code>%a</code> became <code>%arg0</code>). Names of values are not stored. They exist only in the text.</p>
+<p>That was the “pretty” form. Each operation may define its own syntax. Under it, every operation has the same structure, and you can ask for that form:</p>
+{{cmd:mlir-generic}}
+{{out:mlir-generic|lang=mlir}}
+<p>Read one line of it from left to right:</p>
+<table class="wrapfirst">
+  <tr><th>Piece of <code>%0 = "arith.addi"(%arg0, %arg1) &lt;{…}&gt; : (i32, i32) -&gt; i32</code></th><th>Name</th><th>Meaning</th></tr>
+  <tr><td><code>%0</code></td><td>Result</td><td>The value that the operation produces. As in LLVM IR, it is given once (SSA).</td></tr>
+  <tr><td><code>"arith.addi"</code></td><td>Operation name</td><td>Dialect, a dot, then the name inside the dialect.</td></tr>
+  <tr><td><code>(%arg0, %arg1)</code></td><td>Operands</td><td>The values that it uses.</td></tr>
+  <tr><td><code>&lt;{overflowFlags = …}&gt;</code></td><td>Attributes</td><td>Constant data fixed at compile time. The <code>0</code> of <code>arith.constant</code> is an attribute too.</td></tr>
+  <tr><td><code>(i32, i32) -&gt; i32</code></td><td>Types</td><td>The types of the operands and of the result.</td></tr>
+</table>
+<p>Now look at the function itself. It is an operation too, named <code>func.func</code>. Its name and signature are attributes. Its body, inside <code>({ … })</code>, is a <b>region</b>. A region holds <b>blocks</b>, here one block <code>^bb0</code>, and a block holds operations. The module is an operation as well.</p>
+<div class="box"><span class="tag">Think of it as</span><p>An XML or JSON document. There is one kind of node. Each node has a name, attributes and child nodes. A dialect is a namespace together with the rules for which nodes it allows.</p></div>
+<table class="wrapfirst">
+  <tr><th></th><th>LLVM IR</th><th>MLIR</th></tr>
+  <tr><td>Operations</td><td>A fixed set of instructions</td><td>Open. Each dialect adds its own.</td></tr>
+  <tr><td>Types</td><td>A fixed set</td><td>Open. A dialect can add types.</td></tr>
+  <tr><td>Functions and modules</td><td>Built into the IR</td><td>Ordinary operations that hold a region</td></tr>
+  <tr><td>Nesting</td><td>Module, function, block, instruction: always four levels</td><td>As deep as needed. Any operation can hold regions.</td></tr>
+  <tr><td>Where paths meet</td><td><code>phi</code> instructions</td><td>Block arguments (section 2.6)</td></tr>
+</table>
+
+<h3>2.3 The dialects that ship with MLIR</h3>
+{{cmd:mlir-dialects}}
+{{out:mlir-dialects}}
+<p>This guide uses nine of them:</p>
+<table class="wrapfirst">
+  <tr><th>Dialect</th><th>What it describes</th><th>Level</th></tr>
+  <tr><td><code>builtin</code></td><td>The module</td><td>—</td></tr>
+  <tr><td><code>func</code></td><td>Functions, calls and <code>return</code></td><td>—</td></tr>
+  <tr><td><code>linalg</code></td><td>A computation over whole arrays, such as “for every element, do this”</td><td>High</td></tr>
+  <tr><td><code>tensor</code></td><td>Arrays as values. A tensor has no address and is never changed in place.</td><td>High</td></tr>
+  <tr><td><code>memref</code></td><td>Arrays as buffers in memory, with load and store</td><td>Middle</td></tr>
+  <tr><td><code>scf</code></td><td>Structured control flow: <code>for</code>, <code>if</code>, <code>while</code> as single operations</td><td>Middle</td></tr>
+  <tr><td><code>arith</code></td><td>Arithmetic on single numbers</td><td>Low</td></tr>
+  <tr><td><code>cf</code></td><td>Control flow as branches between blocks</td><td>Low</td></tr>
+  <tr><td><code>llvm</code></td><td>LLVM IR, written as MLIR operations</td><td>Lowest</td></tr>
+</table>
+<p>Operations of several dialects can sit in one function at the same time. That is the “multi-level” in the name.</p>
+
+<h3>2.4 Passes and tests work as they do in LLVM</h3>
+<p>This function has two things that an optimizer should remove: an add of two constants, and an add of zero.</p>
+{{file:examples/mlir/fold.mlir}}
+{{cmd:mlir-canon}}
+{{out:mlir-canon|lang=mlir}}
+<p><code>2 + 3</code> became the constant <code>5</code>. <code>x + 0</code> became <code>x</code>. The constants that nothing uses any more are gone. The pass is called <code>canonicalize</code> because it brings the IR to one standard form.</p>
+<p>The pass itself knows nothing about arithmetic. The rules belong to the operations: the <code>arith</code> dialect says how <code>arith.addi</code> simplifies. In Part 3 the <code>nnsimple</code> dialect gives the same two rules for its own add.</p>
+<h4>How compiler tests look</h4>
+<p>A test is an input file with the expected output written in comments:</p>
+{{file:examples/mlir/fold_test.mlir}}
+<table class="wrapfirst">
+  <tr><th>Line</th><th>Meaning</th></tr>
+  <tr><td><code>// RUN: …</code></td><td>The command to run. A test runner named <code>lit</code> reads this line and puts the path of the file in place of <code>%s</code>.</td></tr>
+  <tr><td><code>// CHECK-LABEL:</code>, <code>// CHECK-NEXT:</code></td><td>Patterns that <code>FileCheck</code> must find in the output, in this order. <code>-NEXT</code> means “on the very next line”.</td></tr>
+  <tr><td><code>%[[C5:.*]]</code> and later <code>%[[C5]]</code></td><td>Capture whatever name is printed here, and require the same name later. Tests must not depend on the automatic names.</td></tr>
+</table>
+<p><code>lit</code> needs a configuration file for a folder of tests. This folder has none, so run the <code>RUN</code> line by hand. A test that passes prints nothing:</p>
+{{cmd:filecheck}}
+{{out:filecheck}}
+<details><summary>What a failing test looks like</summary>
+<p>The file also has a line <code>// BAD: arith.addi</code>. Tell <code>FileCheck</code> to use that prefix. It now expects an <code>arith.addi</code> in the output, and there is none:</p>
+{{cmd:filecheck-fail}}
+{{out:filecheck-fail}}
+</details>
+
+<h3>2.5 Lowering: from one dialect to the next</h3>
+<p>To <b>lower</b> is to replace operations of one dialect by operations of a dialect nearer to the machine. Take the first example, <code>scalars.mlir</code>, down to LLVM IR in two steps.</p>
+{{cmd:mlir-scalars-to-llvm}}
+<p>After the first command, every operation is in the <code>llvm</code> dialect:</p>
+{{file:out/scalars.llvm.mlir}}
+<p>After the second, it is LLVM IR:</p>
+{{file:out/scalars.ll|fn=sum_relu}}
+<table class="wrapfirst">
+  <tr><th>Step</th><th>What it did</th></tr>
+  <tr><td><code>--convert-arith-to-llvm</code></td><td>Replaced each <code>arith</code> operation by its <code>llvm</code> dialect twin: <code>arith.addi</code> became <code>llvm.add</code>, <code>arith.maxsi</code> became <code>llvm.intr.smax</code>.</td></tr>
+  <tr><td><code>--convert-func-to-llvm</code></td><td>Did the same for the function and its <code>return</code>.</td></tr>
+  <tr><td><code>--reconcile-unrealized-casts</code></td><td>Cleaned up. Conversion passes leave temporary cast operations where converted and unconverted code meet. This pass removes the pairs that cancel out.</td></tr>
+  <tr><td><code>mlir-translate --mlir-to-llvmir</code></td><td>Exported the <code>llvm</code> dialect as real LLVM IR, one for one.</td></tr>
+</table>
+<div class="box key"><span class="tag">Compare with section 1.2</span><p>These are the same two instructions that <code>clang -O2</code> made from the C function: an <code>add</code> and a call to <code>@llvm.smax.i32</code>. Two different frontends, one written in C and one in MLIR, meet in the same IR. From here on, everything in Part 1 applies.</p></div>
+<p><code>mlir-translate</code> does not understand other dialects. Give it the file before the lowering and it stops:</p>
+{{cmd:translate-fail}}
+{{out:translate-fail}}
+
+<h3>2.6 Structured loops, branches, and where phi comes from</h3>
+<p>The loop from section 1.4, written with the <code>scf</code> dialect. Click through the four tabs.</p>
+{{cmd:mlir-loop}}
+<div class="tabs">
+  <div class="tablist"><button type="button">1. scf: a loop is one operation</button><button type="button">2. cf: blocks and branches</button><button type="button">3. llvm dialect</button><button type="button">4. LLVM IR</button></div>
+  <div class="panel">
+    {{file:examples/mlir/loop.mlir}}
+    <p><code>scf.for</code> is a single operation. Its body is a region. The loop is still visible as a loop: a pass can see its bounds and its body without any analysis. <code>iter_args(%acc = %c0)</code> declares a value that is carried from one turn to the next, and <code>scf.yield</code> gives its next value. <code>index</code> is the MLIR type for sizes and positions.</p>
+  </div>
+  <div class="panel">
+    {{file:out/loop.cf.mlir}}
+    <p>The loop is now blocks and branches between them. Look at <code>^bb1(%0: index, %1: index)</code>: a block takes <b>arguments</b>, like a function. Each <code>cf.br ^bb1(…)</code> passes values for them. The first branch passes the start values, the branch at the end of the body passes the updated values.</p>
+  </div>
+  <div class="panel">
+    {{file:out/loop.llvm.mlir}}
+    <p>The same shape, with every operation replaced by its <code>llvm</code> dialect twin. <code>index</code> became <code>i64</code>: at this level a size must have a fixed width.</p>
+  </div>
+  <div class="panel">
+    {{file:out/loop.ll|fn=sum_to}}
+    <p>The export turned the two block arguments into two <code>phi</code> instructions. Compare with the <code>mem2reg</code> result in section 1.4, which came from C: it has the same shape.</p>
+  </div>
+</div>
+<div class="box"><span class="tag">Block arguments and phi</span><p>They are two ways to write the same thing. LLVM IR says in the receiving block “take this value if you came from there”. MLIR says in the sending block “jump there and pass these values”.</p></div>
+
+<h3>2.7 What you have now</h3>
+<table>
+  <tr><th>Word</th><th>Meaning</th><th>Seen in</th></tr>
+  <tr><td>Dialect</td><td>A named set of operations and types</td><td>2.2, 2.3</td></tr>
+  <tr><td>Operation</td><td>The one building block of MLIR: name, operands, attributes, types, regions</td><td>2.2</td></tr>
+  <tr><td>Attribute</td><td>Constant data on an operation</td><td>2.2</td></tr>
+  <tr><td>Region, block, block argument</td><td>A body inside an operation; straight-line code inside a region; a value passed into a block</td><td>2.2, 2.6</td></tr>
+  <tr><td>Canonicalize</td><td>Simplify to a standard form, using rules that the operations give</td><td>2.4</td></tr>
+  <tr><td>Lowering</td><td>Replacing operations by ones nearer to the machine</td><td>2.5, 2.6</td></tr>
+  <tr><td><code>llvm</code> dialect</td><td>LLVM IR as MLIR operations; the exit door to LLVM</td><td>2.5</td></tr>
+</table>
+<details class="quiz"><summary>Check yourself</summary>
+<ol>
+  <li><b>In <code>%r = arith.maxsi %s, %zero : i32</code>, what is the dialect, what is the operation, what are the operands?</b><br>Dialect <code>arith</code>, operation <code>maxsi</code>, operands <code>%s</code> and <code>%zero</code>.</li>
+  <li><b>Is <code>func.func</code> part of the MLIR core?</b><br>No. It is an operation of the <code>func</code> dialect that holds a region. You could define a different kind of function in your own dialect.</li>
+  <li><b>Why does <code>mlir-translate --mlir-to-llvmir</code> reject <code>scalars.mlir</code>?</b><br>It does not know the <code>arith</code> dialect. The file must be lowered to the <code>llvm</code> dialect first.</li>
+  <li><b>Try it.</b> In <code>examples/mlir/fold.mlir</code>, change <code>arith.muli %y, %five</code> to <code>arith.muli %y, %zero</code> and run <code>--canonicalize</code>. Predict the result before you run it.<br>The function body becomes a constant <code>0</code> and a <code>return</code> of it. A multiplication by zero is another rule of <code>arith.muli</code>.</li>
+</ol>
+</details>

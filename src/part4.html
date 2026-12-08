@@ -1,0 +1,159 @@
+<h2 id="part4">Part 4 — Together: one computation from top to bottom</h2>
+<p>Now the whole line from Part 0, with one computation: add two tensors of shape 1 by 3, then relu. Click a level on the left, or use the buttons, and watch what each step adds and what it throws away.</p>
+<p>Every level is real output on this machine. <code>nnsimple-opt</code>, which Part 3 built, does the first step. The MLIR and LLVM tools do the rest.</p>
+<div class="box"><span class="tag">Before you type</span><p>The terminal has the <code>PATH</code> line of the <a href="#setup">Setup</a> section, and you ran the “Build it” commands of section 3.1, so that <code>out/nnsimple-build/bin/nnsimple-opt</code> exists.</p></div>
+
+<div class="ladder">
+  <div class="levels">
+    <button type="button"><b>1. nnsimple</b><span>tensors with a layout</span></button>
+    <div class="via">nnsimple-opt<br>fuse, then lower</div>
+    <button type="button"><b>2. linalg on tensors</b><span>“for every element”</span></button>
+    <div class="via">mlir-opt<br>--one-shot-bufferize</div>
+    <button type="button"><b>3. linalg on buffers</b><span>memory appears</span></button>
+    <div class="via">mlir-opt<br>--convert-linalg-to-loops</div>
+    <button type="button"><b>4. Loops</b><span>scf, load, store</span></button>
+    <div class="via">mlir-opt<br>--convert-scf-to-cf</div>
+    <button type="button"><b>5. Branches</b><span>cf, block arguments</span></button>
+    <div class="via">mlir-opt<br>--convert-…-to-llvm</div>
+    <button type="button"><b>6. llvm dialect</b><span>pointers and integers</span></button>
+    <div class="via">mlir-translate<br>--mlir-to-llvmir</div>
+    <button type="button"><b>7. LLVM IR</b><span>MLIR ends here</span></button>
+    <div class="via">opt -O2</div>
+    <button type="button"><b>8. Optimized LLVM IR</b><span>the loop is gone</span></button>
+    <div class="via">llc</div>
+    <button type="button"><b>9. x86-64 assembly</b><span>real instructions</span></button>
+    <div class="via">llc, clang</div>
+    <button type="button"><b>10. Run it</b><span>3 0 2</span></button>
+  </div>
+  <div class="stage">
+    <div class="steps"><button type="button" class="prev">◀ Up</button><button type="button" class="next">Down ▶</button><span class="where-am-i"></span></div>
+
+    <div class="panel">
+      <h4>Level 1 — the nnsimple dialect</h4>
+      <p>The input is a test file of the repository. It is on the branch of the last exercise, so get it out of git first:</p>
+      {{cmd:ladder-input}}
+      {{git:origin/starter/D-02:test/Integration/add-relu-e2e.mlir:19-25|expect=func.func @kernel}}
+      <p>Two operations, and each says what it does. The type holds the element type, the shape and the layout <code>NCHW</code>. A rule such as “an add followed by a relu can be one operation” is easy to write here. That rule is the pass of section 3.9. Run it:</p>
+      {{cmd:ladder-fuse}}
+      {{file:out/kernel.1b_fused.mlir}}
+      <p>The add and the relu are one operation now. This is an optimization at the level of the dialect: it used nothing but the names of the operations.</p>
+      <p><b>Step down:</b> the lowering pass of section 3.10. Both steps are code of the nnsimple author.</p>
+      {{cmd:ladder-lower}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 2 — linalg on tensors</h4>
+      {{file:out/kernel.2_linalg.mlir}}
+      <p>The words “add” and “relu” are gone as operation names, and so is the layout. One <code>linalg.generic</code> says: go over all positions of the inputs in parallel, and for each one run the body. The body works on single numbers: <code>arith.addf</code>, then <code>arith.maximumf</code> with zero. <code>#map</code> is a name for the rule “position (d0, d1) of the loop is position (d0, d1) of the tensor”. It is used three times: for the two inputs and for the output.</p>
+      <p>The data is still a <code>tensor</code>: a value with no address. <code>tensor.empty</code> does not allocate memory. It only gives the result a shape.</p>
+      <p><b>Step down:</b></p>
+      {{cmd:ladder-bufferize}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 3 — linalg on buffers</h4>
+      {{file:out/kernel.3_buffers.mlir}}
+      <p>This step is called <b>bufferization</b>. Every <code>tensor</code> became a <code>memref</code>, a buffer in memory. The function now takes two buffers and returns one, and <code>memref.alloc</code> reserves that result buffer. The computation is unchanged.</p>
+      <p>The pass decided where the result lives. That decision could not be made at level 1 or 2, because values there have no location.</p>
+      <p><b>Step down:</b></p>
+      {{cmd:ladder-loops}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 4 — loops</h4>
+      {{file:out/kernel.4_loops.mlir}}
+      <p>The “for every element” became two real loops, one for each dimension (1 and 3). The body loads two numbers, computes, and stores one. What is lost: the fact that this was one element-wise operation over whole arrays.</p>
+      <p><b>Step down:</b></p>
+      {{cmd:ladder-cf}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 5 — branches</h4>
+      {{file:out/kernel.5_branches.mlir}}
+      <p>Each loop became blocks and branches, as in section 2.6. The loop counters are block arguments (<code>^bb1(%0: index)</code>, <code>^bb3(%2: index)</code>). What is lost: the loop as a single thing.</p>
+      <p><b>Step down:</b> four conversion passes and the clean-up pass, one for each dialect that is still in use.</p>
+      {{cmd:ladder-llvm-dialect}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 6 — the llvm dialect</h4>
+      <p>The loops and the body. The start of the function is in the full file below.</p>
+      {{file:out/kernel.6_llvm_dialect.mlir|lines=50-94|expect=llvm.br ^bb1}}
+      <p>Everything is now an <code>llvm.*</code> operation. A <code>memref</code> no longer exists as a type. Each one became a small record with five fields: the pointer as it was allocated, the pointer to use, an offset, the sizes and the strides. Reading element <code>[i, j]</code> is now explicit arithmetic: <code>extractvalue</code> the pointer and strides, multiply, add, <code>getelementptr</code>, <code>load</code>.</p>
+      <details><summary>The full file</summary>{{file:out/kernel.6_llvm_dialect.mlir}}</details>
+      <p><b>Step down:</b></p>
+      {{cmd:ladder-translate}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 7 — LLVM IR</h4>
+      {{file:out/kernel.7.ll|lines=36-86|expect=42:}}
+      <p>The same program, one for one, in the syntax of Part 1. Block arguments became <code>phi</code>. This is the hand-over: MLIR's work is done, and everything from here is plain LLVM.</p>
+      <details><summary>The full file</summary>{{file:out/kernel.7.ll}}</details>
+      <p><b>Step down:</b> the standard optimizer of section 1.2.</p>
+      {{cmd:ladder-opt}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 8 — optimized LLVM IR</h4>
+      {{file:out/kernel.8_O2.ll|lines=9-48|expect=.preheader:}}
+      <p>LLVM knew that the loop runs exactly three times, so it wrote the body out three times and removed the loop. You can count three <code>fadd</code> and three calls to <code>@llvm.maximum.f32</code>. The <code>malloc(76)</code> is the result buffer: 12 bytes for three floats, and 64 more so that the data can start at an address that is a multiple of 64.</p>
+      <p><b>Step down:</b> the backend of section 1.5.</p>
+      {{cmd:ladder-llc}}
+    </div>
+
+    <div class="panel">
+      <h4>Level 9 — x86-64 assembly</h4>
+      {{file:out/kernel.9_x86.s|nodir}}
+      <p><code>addss</code> adds two floats, <code>maxss</code> takes the maximum, <code>movss</code> stores the result. They appear three times, once for each element. The instructions around <code>maxss</code> are there because <code>maximum</code> has a defined result when an input is not a number (NaN), and <code>maxss</code> alone does not give that result.</p>
+    </div>
+
+    <div class="panel">
+      <h4>Level 10 — run it</h4>
+      <p>A small C program calls the compiled function. It must pass each buffer the way level 6 expects it: as the five fields of the record, one after the other.</p>
+      {{file:examples/mlir/run_kernel.c}}
+      {{cmd:ladder-run}}
+      {{out:ladder-run}}
+      <p>The sums are 3, −3 and 2. Relu turns the −3 into 0 and leaves the other two as they are.</p>
+    </div>
+  </div>
+</div>
+
+<h3>The same trip as one command</h3>
+<p>The steps from level 1 to level 9 are separate tools that read and write text. So they connect with pipes. <code>-nnsimple-pipeline</code> is the pipeline of section 3.9: the fusion and the lowering in one go.</p>
+{{cmd:ladder-one-line}}
+{{out:ladder-one-line}}
+
+<h3>What each level knows</h3>
+<table class="wrapfirst">
+  <tr><th>Level</th><th>Still known</th><th>Decided or lost at this step</th><th>Good place to…</th></tr>
+  <tr><td>1. nnsimple</td><td>Operation names, shape, element type, layout</td><td>—</td><td>Merge operations, fold constants, choose layouts</td></tr>
+  <tr><td>2. linalg on tensors</td><td>Shape, “element-wise over whole arrays”, the scalar body</td><td>Lost: layout, the names add and relu</td><td>Merge and reorder whole-array computations</td></tr>
+  <tr><td>3. linalg on buffers</td><td>The same, plus where data lives</td><td>Decided: which buffers exist</td><td>Reuse buffers</td></tr>
+  <tr><td>4. Loops</td><td>Loop structure, loads and stores</td><td>Lost: “one operation over an array”</td><td>Transform loops</td></tr>
+  <tr><td>5. Branches</td><td>Blocks and jumps</td><td>Lost: loops as single things</td><td>—</td></tr>
+  <tr><td>6 and 7. LLVM</td><td>Pointers, integers, floats</td><td>Lost: shapes as types; a buffer is now a record of pointers and numbers</td><td>Everything in Part 1</td></tr>
+  <tr><td>9. Assembly</td><td>Registers and memory</td><td>Decided: instructions, registers</td><td>—</td></tr>
+</table>
+<div class="box key"><span class="tag">The idea behind “multi-level”</span><p>Each optimization has a level where it is easy. A compiler built on MLIR does each one there, then steps down. A compiler that starts at level 7 can only do what is still visible at level 7.</p></div>
+
+<h3>Who owns each step</h3>
+<table class="wrapfirst">
+  <tr><th>Step</th><th>Tool</th><th>Code that does the work</th><th>Written by</th></tr>
+  <tr><td>Text → level 1</td><td><code>nnsimple-opt</code></td><td>Generated parser, hand-written verifier</td><td>nnsimple author, on the MLIR engine</td></tr>
+  <tr><td>1 → 2</td><td><code>nnsimple-opt</code></td><td>The fusion pass and the lowering patterns</td><td>nnsimple author</td></tr>
+  <tr><td>2 → 6</td><td><code>mlir-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
+  <tr><td>6 → 7</td><td><code>mlir-translate</code></td><td>The export of the <code>llvm</code> dialect</td><td>MLIR</td></tr>
+  <tr><td>7 → 8</td><td><code>opt</code></td><td>The optimizer passes</td><td>LLVM</td></tr>
+  <tr><td>8 → 9</td><td><code>llc</code></td><td>The x86-64 backend</td><td>LLVM</td></tr>
+</table>
+<p>To get from “add two tensors and relu” to machine code, the author of the dialect wrote the top two rows. Everything else already existed.</p>
+
+<details class="quiz"><summary>Check yourself</summary>
+<ol>
+  <li><b>At which level would you write a rule “relu of relu is relu”?</b><br>Level 1. There the operation is still named relu. Section 3.8 shows that rule.</li>
+  <li><b>Why can level 2 not say where the result is stored?</b><br>A tensor is a value without an address. Storage is decided by bufferization, between levels 2 and 3.</li>
+  <li><b>You want this kernel for an Arm CPU. Which step changes?</b><br>Only the last one: <code>llc</code> with another target, as in section 1.7. Levels 1 to 7 name no CPU.</li>
+  <li><b>Try it.</b> Make the tensors 100 times longer and look at the assembly. Make a new input with <code>sed 's/\[1, 3\]/[1, 300]/g' out/kernel.1_nnsimple.mlir &gt; out/big.mlir</code>. Then run the one-line pipeline with <code>out/big.mlir</code> as the input and <code>llc -o -</code> at the end. Is the loop still gone?<br>No. A loop is back: a label <code>.LBB0_1</code> and a jump to it. LLVM writes a body out three times, not three hundred times.</li>
+</ol>
+</details>

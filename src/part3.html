@@ -1,0 +1,231 @@
+<h2 id="part3">Part 3 — Your own dialect: a walk through nnsimple</h2>
+<p>Parts 1 and 2 used what LLVM and MLIR ship. This part shows what you write when the vocabulary you need does not exist yet. The example is <code>nnsimple</code>, a small dialect for neural-network operations: tensors that know their memory layout, and the operations add, multiply, relu and constant.</p>
+<div class="box key"><span class="tag">Built and run here</span><p>The source code in this part is copied from the repository <code>nnsimple-exercises</code>, the folder next to the guide folder (see <a href="#setup">Setup</a>): branch <code>master</code>, commit <code>@@COMMIT@@</code>. Those blocks have the label <span class="badge repo">nnsimple repo</span>. This guide builds that code against LLVM and MLIR 22.1.8 and runs it. What the build and the tool produce has the label <span class="badge ran">ran here</span>.</p><p>The repository does not say which LLVM version it is written for. Version 22 was the release line when it was written, in spring 2026, and the code builds with it without a change.</p></div>
+
+<h3>3.1 A dialect project is a library plus a thin executable</h3>
+<p>In software terms, the project produces two things: a library that holds the dialect, and a small executable that is <code>mlir-opt</code> with this dialect added. Part of the library's source is generated at build time.</p>
+<div class="flow">
+  <div class="node"><code>.td</code> files<small>declarations, written by you</small></div>
+  <div class="edge">mlir-tblgen</div>
+  <div class="node"><code>.inc</code> files<small>generated C++</small></div>
+  <div class="edge">#include</div>
+  <div class="node"><code>.cpp</code>, <code>.h</code> files<small>logic, written by you</small></div>
+  <div class="edge">compile</div>
+  <div class="node">library <code>MLIRNNSimple</code></div>
+  <div class="edge">link with MLIR</div>
+  <div class="node">executable <code>nnsimple-opt</code></div>
+</div>
+<p>The repository is small. These are the line counts of all hand-written C++ in the library, and of all <code>.td</code> declarations:</p>
+{{cmd:repo-size}}
+{{out:repo-size}}
+<p>The build files say the same as the drawing. First, code generation. Each <code>mlir_tablegen</code> line runs the generator on a <code>.td</code> file and names the <code>.inc</code> file that comes out. <code>add_mlir_dialect</code> does the same for the standard set: the operations, the types and the dialect class.</p>
+{{repo:include/NNSimple/CMakeLists.txt:1-14|expect=set(LLVM_TARGET_DEFINITIONS NNSimpleOps.td)}}
+<p>Second, the library. <code>DEPENDS</code> makes the generated files come first. <code>LINK_LIBS</code> lists the MLIR libraries that the dialect uses:</p>
+{{repo:lib/NNSimple/CMakeLists.txt:1-25|expect=add_mlir_dialect_library(MLIRNNSimple}}
+<p>Third, the executable. It links the dialect library, and <code>MLIROptLib</code>, which holds the whole command-line tool:</p>
+{{repo:nnsimple-opt/CMakeLists.txt:1-15|expect=set(LIBS}}
+<h4>Build it</h4>
+<p>As before, the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. The build takes <code>clang</code> from there.</p>
+<p>The first command prepares a build folder inside <code>out/</code>, so the repository stays untouched. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
+{{cmd:nn-build}}
+<p>This is what the build made: the library, the executable, and the generated <code>.inc</code> files. The last number is the line count of the generated files together.</p>
+{{cmd:nn-build-result}}
+{{out:nn-build-result}}
+<p>Compare the last number with the line count of the <code>.td</code> files above. The generator wrote more than ten times as much C++ as there are declarations. The sections below show pieces of it next to the declaration that each piece came from.</p>
+<h4>Run the generator by hand</h4>
+<p>The build ran <code>mlir-tblgen</code> for you. The generator has two kinds of input:</p>
+<ul>
+  <li>The <code>.td</code> files of nnsimple. They are in the repository.</li>
+  <li>The <code>.td</code> files of MLIR itself, which the nnsimple files include (for example <code>mlir/IR/OpBase.td</code>). They say what the words <code>Op</code>, <code>Dialect</code>, <code>Pure</code> and <code>Pat</code> mean. They are not part of nnsimple. They come with MLIR, in the same way as a C++ project includes <code>&lt;vector&gt;</code> and does not hold a copy of it. On this machine they are under <code>/usr/lib/llvm-22/include</code>.</li>
+</ul>
+<p>You can run the generator yourself for one file. <code>-gen-op-decls</code> chooses what to generate: the declarations of the operation classes. Each <code>-I</code> names a folder to search for included files.</p>
+{{cmd:tblgen-by-hand}}
+{{out:tblgen-by-hand}}
+<h4>What the new tool can do</h4>
+<p><code>nnsimple-opt</code> has everything that <code>mlir-opt</code> has, and three things more. Two are passes and one is a pipeline. Sections 3.9 and 3.10 show their code.</p>
+{{cmd:nn-passes}}
+{{out:nn-passes}}
+
+<h3>3.2 Declare the dialect</h3>
+<p>The <code>.td</code> files are written in <b>TableGen</b>, a declaration language used across LLVM. This record declares the dialect:</p>
+{{repo:include/NNSimple/NNSimpleDialect.td:18-33|expect=def NNSimple_Dialect}}
+<p><code>name</code> is the prefix that you see in the IR text (<code>nnsimple.add</code>). <code>cppNamespace</code> is where the generated C++ classes go. The one piece of C++ that goes with it registers the operations and types when the dialect is loaded. The lists themselves are generated:</p>
+{{repo:lib/NNSimple/NNSimpleDialect.cpp:22-28|expect=NNSimpleDialect::initialize}}
+
+<h3>3.3 Declare a type</h3>
+<p>The built-in <code>tensor</code> type knows the element type and the shape. This dialect wants one more fact, the memory layout, so it declares its own type:</p>
+{{repo:include/NNSimple/NNSimpleTypes.td:48-67|expect=def NNSimple_TensorType}}
+<table class="wrapfirst">
+  <tr><th>Line</th><th>What it gives you</th></tr>
+  <tr><td><code>parameters</code></td><td>The data that the type carries: an element type, a list of sizes, and one value of the layout enum (<code>NCHW</code>, <code>NHWC</code>, …) that the same file declares above.</td></tr>
+  <tr><td><code>assemblyFormat</code></td><td>The text syntax. From this one line the generator writes the parser and the printer.</td></tr>
+</table>
+<p>In the IR the type is written <code>!nnsimple.tensor&lt;f32, [4, 4], NHWC&gt;</code>. The <code>!</code> marks a type that a dialect defines.</p>
+<p>This is the class that the generator wrote for it. There is one getter for each parameter, a <code>get</code> function that makes the type, and the <code>parse</code> and <code>print</code> functions that come from the <code>assemblyFormat</code> line:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOpsTypes.h.inc|lines=37-52|expect=class TensorType}}
+
+<h3>3.4 Declare an operation</h3>
+{{repo:include/NNSimple/NNSimpleOps.td:17-34|expect=def NNSimple_AddOp}}
+<table class="wrapfirst">
+  <tr><th>Line</th><th>What it gives you</th></tr>
+  <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td>The operation <code>nnsimple.add</code>.</td></tr>
+  <tr><td><code>[Pure, Commutative]</code></td><td><b>Traits</b>: facts about the operation that general passes can use without knowing the operation. <code>Pure</code>: no side effects, so it can be deleted when nothing uses its result. <code>Commutative</code>: the order of the operands does not matter.</td></tr>
+  <tr><td><code>arguments</code>, <code>results</code></td><td>Two operands and one result, each of which must have the type from 3.3. The generator writes this check, and the named accessors <code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>.</td></tr>
+  <tr><td><code>assemblyFormat</code></td><td>The pretty text syntax, and from it the parser and printer.</td></tr>
+  <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td>Three promises: “I will write these functions in C++.” The generator declares them. Sections 3.6 to 3.8 show the bodies.</td></tr>
+</table>
+<p>The generated C++ class is named <code>AddOp</code>. No file in the repository declares it. It arrives through this include:</p>
+{{repo:include/NNSimple/NNSimpleOps.h:20-21|expect=GET_OP_CLASSES}}
+<div class="box"><span class="tag">Think of it as</span><p><code>protoc</code> for compilers. You declare the shape of the data. The build generates the class, the accessors, the parser and the printer. You write only the logic.</p></div>
+<h4>The C++ that the generator wrote</h4>
+<p>The generated class <code>AddOp</code> is 90 lines long. Here are four pieces of it. First the start. The first line is long: scroll it to the right.</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=145-162|expect=class AddOp : public ::mlir::Op}}
+<p>The accessors for the two operands:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=174-180|expect=getLhs()}}
+<p>The functions that make a new <code>nnsimple.add</code>. <code>build</code> fills in a description of the operation. <code>create</code> makes the operation and returns it:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=213-215|expect=static void build}}
+<p>And the checks, the hooks, the parser and the printer:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=225-231|expect=verifyInvariantsImpl}}
+<details><summary>The whole generated class</summary>{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=145-234|expect=class AddOp : public ::mlir::Op}}</details>
+<p>Each line of the declaration is in it:</p>
+<table class="wrapfirst">
+  <tr><th>In the declaration</th><th>In the generated class</th></tr>
+  <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td><code>getOperationName()</code> returns <code>"nnsimple.add"</code>.</td></tr>
+  <tr><td><code>[Pure, Commutative]</code></td><td>Base classes in the first line. <code>Commutative</code> is <code>OpTrait::IsCommutative</code>, the last one. <code>Pure</code> is the three before it, about speculation and memory effects.</td></tr>
+  <tr><td><code>arguments</code>, <code>results</code></td><td><code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>, and the <code>build</code> and <code>create</code> functions with one parameter for each operand. Also base classes: <code>NOperands&lt;2&gt;</code>, <code>OneResult</code>.</td></tr>
+  <tr><td><code>assemblyFormat</code></td><td><code>parse</code> and <code>print</code>.</td></tr>
+  <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td><code>verify()</code>, <code>getCanonicalizationPatterns(…)</code>, <code>fold(…)</code>. They are declared here and have no body in the generated source. Those bodies are the hand-written code of sections 3.6 to 3.8.</td></tr>
+</table>
+<p>The bodies of the other functions are in the generated source file. This is <code>create</code>. The hand-written pass of section 3.9 calls the same function of another operation, <code>FusedAddReluOp::create(…)</code>:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.cpp.inc|lines=114-120|expect=AddOp AddOp::create}}
+<p>The printer is the <code>assemblyFormat</code> line, turned into C++ piece by piece. Read the two side by side: operand, comma, operand, colon, the types in brackets, arrow, the result type.</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.cpp.inc|lines=291-327|expect=AddOp::print}}
+<p>And this small function joins the generated check with yours. <code>verifyInvariantsImpl()</code> is the generated check that each operand and the result is an nnsimple tensor. <code>verify()</code> is the function that you write in section 3.6:</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.cpp.inc|lines=214-218|expect=AddOp::verifyInvariants()}}
+
+<h3>3.5 The IR text you get</h3>
+<p>With the dialect, the type and the operations declared, this is valid input for the tool:</p>
+{{repo:test/NNSimple/nnsimple-fuse-test.mlir:5-9|expect=func.func @check_add}}
+<p>Read it with what you know from Part 2. <code>func.func</code> and <code>return</code> come from the <code>func</code> dialect. <code>nnsimple.add</code> and <code>nnsimple.relu</code> come from this dialect, in the syntax that their <code>assemblyFormat</code> lines declare. <code>%0</code> is the result of the add and the operand of the relu. Every value has the dialect's own tensor type: 64-bit floats, shape 1 by 128, layout NCHW.</p>
+<p>Give the file to the tool with no pass. It parses the text, checks it, and prints it:</p>
+{{cmd:nn-roundtrip}}
+{{out:nn-roundtrip|lang=mlir}}
+<p>One thing changed. Inside the two nnsimple operations, the type is printed in a short form, <code>&lt;f64, [1, 128], NCHW&gt;</code>, without <code>!nnsimple.tensor</code> in front. That comes from the generated printer of section 3.4: look for <code>printStrippedAttrOrType</code> there. An operation already knows that its operands are nnsimple tensors, so the printer leaves the name out. The parser reads both forms:</p>
+{{cmd:nn-roundtrip-twice}}
+{{out:nn-roundtrip-twice}}
+
+<h3>3.6 Verifier: reject wrong IR</h3>
+<p>The generated check makes sure that each operand is <i>some</i> nnsimple tensor. It cannot know that the three types must be equal. That rule is hand-written:</p>
+{{repo:lib/NNSimple/NNSimpleOps.cpp:35-47|expect=LogicalResult AddOp::verify}}
+<p>The engine calls <code>verify()</code> on every <code>nnsimple.add</code> after it parses a file and, in the tool, after each pass. So a pass that builds a wrong add is caught at once.</p>
+<p>See it work. In this file the two operands have different shapes, 4 and 8:</p>
+{{file:examples/nnsimple/bad_add.mlir}}
+{{cmd:nn-verify}}
+{{out:nn-verify}}
+<p>The text after “op” is the string in the C++ above. The engine added the file position and the operation.</p>
+<div class="box"><span class="tag">Think of it as</span><p>Schema validation that is always on, or an assertion on your data structure that runs after every change.</p></div>
+
+<h3>3.7 Fold: compute at compile time</h3>
+<p>A <b>fold</b> answers one question: “can this operation be replaced by a constant or by a value that already exists?” This one handles an add of two constants:</p>
+{{repo:lib/NNSimple/NNSimpleOps.cpp:49-69|expect=AddOp folder}}
+<p>The <code>adaptor</code> gives each operand as a constant attribute, or as null when the operand is not a constant. The function adds the numbers one by one and returns a new attribute. It does not create an operation. The engine does that, by asking the dialect to turn the attribute into its constant operation:</p>
+{{repo:lib/NNSimple/NNSimpleDialect.cpp:30-36|expect=materializeConstant}}
+<p>See it work. The first function of this test file in the repository adds the constants 1.0 and 2.0:</p>
+{{repo:test/NNSimple/add-canonicalize.mlir:7-12|expect=func.func @fold_add_constants}}
+<p>Run the standard <code>-canonicalize</code> pass over the whole file. It has three functions:</p>
+{{cmd:nn-canon}}
+{{out:nn-canon|lang=mlir}}
+<p>In the first function, the two constants and the add became one constant <code>3.0</code>. This is the nnsimple version of what <code>arith.addi</code> did with <code>2 + 3</code> in section 2.4. The pass is the same. Only the rule is new.</p>
+
+<h3>3.8 Rewrite patterns: match some IR, replace it</h3>
+<p>A <b>rewrite pattern</b> is a rule with two halves: what to look for, and what to put in its place. MLIR lets you write one in C++ or declare one in TableGen.</p>
+<h4>In C++</h4>
+<p><code>x + 0</code> becomes <code>x</code>:</p>
+{{repo:lib/NNSimple/NNSimpleOps.cpp:71-98|expect=Canonicalization: x + 0}}
+<p>The engine offers every <code>nnsimple.add</code> to <code>matchAndRewrite</code>. The function returns <code>failure()</code> when the rule does not apply. When it does apply, the function makes the change through the <code>rewriter</code> and returns <code>success()</code>. The last function in the block hands the pattern to the canonicalizer.</p>
+<p>You saw it work already. These are the second and third function of the test file of section 3.7. One adds zero on the right, the other on the left:</p>
+{{repo:test/NNSimple/add-canonicalize.mlir:18-32|expect=func.func @canonicalize_add_zero}}
+<p>In the output of section 3.7, both functions only return their argument. The pattern checks the right operand only. The comment in its code says why that is enough: the add is <code>Commutative</code>, so the canonicalizer first moves a constant to the right.</p>
+<h4>Declared in TableGen</h4>
+<p><code>relu(relu(x))</code> becomes <code>relu(x)</code>. Inside <code>Pat&lt;…&gt;</code>, the first tree is the shape to find and the second is the replacement:</p>
+{{repo:include/NNSimple/NNSimpleOps.td:98-101|expect=Relu(Relu(x))}}
+<p>The generator turns it into a C++ pattern class with the same name. The hand-written side only includes the generated file and registers the class:</p>
+{{repo:lib/NNSimple/NNSimpleOps.cpp:100-105|expect=NNSimpleCanonicalization.inc}}
+<details><summary>The pattern class that the generator wrote</summary>
+<p>It has the same two halves as the hand-written pattern above, marked <code>// Match</code> and <code>// Rewrite</code>. Four lines of declaration stand for about fifty lines of C++. The generated code makes the new relu with <code>ReluOp::create(rewriter, …)</code>, in the same way as hand-written code does.</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimpleCanonicalization.inc|lines=10-64|expect=Generated from}}
+</details>
+<p>See it work, on a function with two relus in a row:</p>
+{{file:examples/nnsimple/relu_relu.mlir}}
+{{cmd:nn-relu-relu}}
+{{out:nn-relu-relu|lang=mlir}}
+
+<h3>3.9 A pass of your own, and a pipeline</h3>
+<p>Fold and canonicalization rules run inside the shared <code>-canonicalize</code> pass. A rule that you want to run on request needs a pass of its own. This one merges an add that is followed by a relu into one operation, <code>nnsimple.fused_add_relu</code>. The declaration:</p>
+{{repo:include/NNSimple/NNSimplePasses.td:14-25|expect=def NNSimpleFuseAddRelu}}
+<p>The first string is the command-line name. The second says what the pass works on: one function at a time. The C++ has two classes, the pattern and the pass that runs it:</p>
+{{repo:lib/NNSimple/NNSimplePasses.cpp:24-58|expect=class NNSimpleFuseAddReluRewriter}}
+<table class="wrapfirst">
+  <tr><th>In the code</th><th>What it does</th></tr>
+  <tr><td><code>OpRewritePattern&lt;nnsimple::ReluOp&gt;</code></td><td>A pattern that starts from a relu.</td></tr>
+  <tr><td><code>getDefiningOp()</code>, <code>dyn_cast&lt;AddOp&gt;</code></td><td>Go from the relu's operand to the operation that produced it, and ask “is it an add?” <code>dyn_cast</code> is LLVM's checked downcast.</td></tr>
+  <tr><td><code>FusedAddReluOp::create(…)</code></td><td>Build the new operation from the operands of the add. <code>create</code> is a generated function (section 3.4). This is the MLIR counterpart of the <code>IRBuilder</code> calls in section 1.7.</td></tr>
+  <tr><td><code>replaceOp</code>, <code>eraseOp</code></td><td>Point the users of the relu at the new operation, and remove the old add.</td></tr>
+  <tr><td><code>impl::NNSimpleFuseAddReluBase</code></td><td>The base class of the pass. It is generated from the declaration above.</td></tr>
+  <tr><td><code>applyPatternsGreedily</code></td><td>The MLIR driver: apply the patterns again and again until nothing changes.</td></tr>
+</table>
+<p>This is the start of the generated base class. The two strings of the declaration are in it: the command-line name and the summary.</p>
+{{file:out/nnsimple-build/include/NNSimple/NNSimplePasses.h.inc|lines=24-42|expect=template <typename DerivedT>}}
+<p>See it work, on the add and relu of section 3.5:</p>
+{{cmd:nn-fuse}}
+{{out:nn-fuse|lang=mlir}}
+<p>A <b>pipeline</b> is a named list of passes. This one runs the fusion, which can be switched off by an option, and then the lowering of the next section:</p>
+{{repo:lib/NNSimple/NNSimplePasses.cpp:61-76|expect=struct NNSimplePipelineOptions}}
+
+<h3>3.10 Lowering: leave your dialect</h3>
+<p>The dialect is only useful if its operations can become something that runs. The repository lowers nnsimple to the <code>linalg</code>, <code>tensor</code> and <code>arith</code> dialects. From there the passes that ship with MLIR take over (Part 4).</p>
+<p>A lowering has three parts. First, how types convert. The nnsimple tensor becomes the built-in tensor, and the layout is dropped:</p>
+{{repo:lib/NNSimple/NNSimpleLinalgLowering.cpp:30-38|expect=class NNSimpleTypeConverter}}
+<p>Second, one pattern for each operation. The add becomes <code>linalg.add</code>, which needs a tensor to write its result into (<code>tensor.empty</code>):</p>
+{{repo:lib/NNSimple/NNSimpleLinalgLowering.cpp:58-76|expect=nnsimple.add -> linalg.add}}
+<p>The <code>adaptor</code> gives the operands after their types were converted. The fused operation has no ready-made twin, so its pattern builds a <code>linalg.generic</code>: “for every element, run this small body”. The body is the C++ lambda: add, then maximum with zero.</p>
+{{repo:lib/NNSimple/NNSimpleLinalgLowering.cpp:142-172|expect=nnsimple.fused_add_relu}}
+<p>Third, the pass. It states the goal instead of the steps: these dialects are <b>legal</b>, nnsimple is <b>illegal</b>. The conversion driver applies patterns until no illegal operation is left, and reports a failure if it cannot get there.</p>
+{{repo:lib/NNSimple/NNSimpleLinalgLowering.cpp:184-211|expect=void runOnOperation}}
+<p>See it work. This function of a test file in the repository adds two 4 by 4 tensors. A second function in the same file, not shown here, applies a relu.</p>
+{{repo:test/NNSimple/nnsimple-linalg-lowering.mlir:9-17|expect=func.func @test_add}}
+{{cmd:nn-lower}}
+{{out:nn-lower|lang=mlir}}
+<p>No nnsimple is left. The types are the built-in <code>tensor&lt;4x4xf32&gt;</code>, without a layout. The add became <code>tensor.empty</code> and <code>linalg.add</code>. The relu of the second function became a <code>linalg.generic</code> with a small body: a constant zero and <code>arith.maximumf</code>. <code>#map</code> is a name for the rule “position (d0, d1) of the loop is position (d0, d1) of the tensor”.</p>
+
+<h3>3.11 The tool: 18 lines of main</h3>
+{{repo:nnsimple-opt/nnsimple-opt.cpp:22-39|expect=int main}}
+<p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
+<div class="box key"><span class="tag">Library and framework</span><p>In section 1.7 your <code>main()</code> called LLVM step by step. Here <code>main()</code> registers things and gives up control. The same holds for <code>verify</code>, <code>fold</code> and <code>matchAndRewrite</code>: you never call them. MLIR does.</p></div>
+
+<h3>3.12 The test for the lowering</h3>
+<p>The test file of section 3.10 starts with a <code>RUN</code> line and the expected output of its first function:</p>
+{{repo:test/NNSimple/nnsimple-linalg-lowering.mlir:2-8|expect=RUN: nnsimple-opt --nnsimple-lower-to-linalg}}
+<p>The <code>CHECK</code> lines describe the IR after the pass: the function takes the built-in <code>tensor&lt;4x4xf32&gt;</code>, there is a <code>tensor.empty</code>, and a <code>linalg.add</code> that uses it. Run the <code>RUN</code> line by hand, as in section 2.4:</p>
+{{cmd:nn-test}}
+{{out:nn-test}}
+<p>The build of the repository also has a target named <code>check-nnsimple</code> that runs all the test files with <code>lit</code>. This guide does not use it. <code>CURRICULUM.md</code> in the repository lists the tests that are known to fail, and why.</p>
+
+<h3>3.13 Who wrote what</h3>
+<table class="wrapfirst">
+  <tr><th>Written by the dialect author</th><th>Generated at build time</th><th>Comes with MLIR</th></tr>
+  <tr>
+    <td>The <code>.td</code> declarations of the dialect, the type, the operations, one pattern and the passes.<br>The C++ bodies: <code>verify</code>, <code>fold</code>, the patterns, the passes, the lowering.<br><code>main()</code> and the build files.<br>The tests.</td>
+    <td>The classes for the operations and the type, with accessors.<br>Parsers and printers.<br>The pattern class for the declared rule.<br>The base classes and registration functions of the passes.</td>
+    <td>The engine: parsing, printing, verification, the pattern drivers, the pass manager, the command-line tool.<br>The dialects that nnsimple lowers to.<br>Every later step down to LLVM IR.</td>
+  </tr>
+</table>
+<details class="quiz"><summary>Check yourself</summary>
+<ol>
+  <li><b>You add <code>let hasVerifier = 1;</code> to an operation and write no C++. What happens?</b><br>The generated class declares <code>verify()</code> and nothing defines it, so the link step fails. The line is a promise that you will write the function.</li>
+  <li><b>A fold and a rewrite pattern both simplify IR. What can a fold not do?</b><br>Create new operations. A fold may only return a constant or a value that already exists.</li>
+  <li><b>In the lowering pass, why is the nnsimple dialect marked illegal and not simply left out?</b><br>The mark is the goal of the conversion. With it, the driver knows that every nnsimple operation must be replaced, and it fails loudly if one is left.</li>
+  <li><b>Which file would you open to add a new operation <code>nnsimple.sub</code>?</b><br><code>include/NNSimple/NNSimpleOps.td</code> for the declaration, and <code>lib/NNSimple/NNSimpleOps.cpp</code> for its verifier. This is the first exercise in the repository.</li>
+  <li><b>Try it.</b> In <code>examples/nnsimple/bad_add.mlir</code>, change <code>[8]</code> to <code>[4]</code> in both places and run the command of section 3.6 again. What happens?<br>The verifier has nothing to reject. The tool prints the function and the exit code is 0.</li>
+</ol>
+</details>
