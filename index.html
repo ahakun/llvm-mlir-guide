@@ -523,7 +523,17 @@ target triple = "x86_64-pc-linux-gnu"</code></pre></figure>
   <li>If not, the <code>target triple</code> line in the IR file.</li>
   <li>If the file has none, the default of this <code>llc</code>, which is the machine it was built for. <code>llc --version</code> prints it as “Default target”.</li>
 </ol>
-<div class="box limit"><span class="tag">Take care</span><p>LLVM IR as a language is not tied to one CPU. But a file that <code>clang</code> wrote usually is: it names its target and holds details of that target. Section 1.7 shows IR without a target, and sends it to three CPUs.</p></div>
+<p><b>Is the target line only a hint for <code>llc</code>?</b> For this function, nearly. The function is the same in the x86 file and in the Arm file. The lines that differ are around it: <code>target triple</code>, <code>target datalayout</code> (byte order, pointer size and alignment of types on that CPU), and the <code>attributes</code> line, which names the CPU and its features. <code>diff out/sum_relu.O2.ll out/sum_relu.arm64.ll</code> shows them.</p>
+<p>In general it is more than a hint. C leaves some things to the target, for example the size of <code>long</code>. <code>clang</code> decides them before it writes the IR, and then the instructions are different too:</p>
+<figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/llvm/twice.c</span></figcaption><pre><code data-lang="c">long twice(long x) {
+  return 2 * x;
+}</code></pre></figure>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -S -emit-llvm examples/llvm/twice.c -o - | grep define</span>
+<span class="prompt">$ </span><span class="line">clang --target=i386-linux-gnu -S -emit-llvm examples/llvm/twice.c -o - | grep define</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="llvm">define dso_local i64 @twice(i64 noundef %0) #0 {
+define dso_local i32 @twice(i32 noundef %0) #0 {</code></pre></figure>
+<p>For this 64-bit Linux machine, <code>long</code> became <code>i64</code>. For 32-bit x86 it became <code>i32</code>. That choice is now in the IR, and no later step can change it. The target line records for which target the choices were made.</p>
+<div class="box limit"><span class="tag">Take care</span><p>LLVM IR as a language is not tied to one CPU. But a file that <code>clang</code> wrote from C is made for one target: it names the target and holds choices for that target. Section 1.7 shows IR without a target, and sends it to three CPUs.</p></div>
 
 <h3>1.6 Run IR directly, link IR, and the binary form</h3>
 <p>A second file calls the function and returns its result as the exit code of the program:</p>
