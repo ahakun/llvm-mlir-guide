@@ -255,14 +255,14 @@
 {{file:examples/llvm/count_pass.cpp}}
 <table class="wrapfirst">
   <tr><th>Part of the file</th><th>Role</th></tr>
-  <tr><td><code>struct CountInstrs</code> with <code>run(Function &amp;, …)</code></td><td>The pass. The pass manager calls <code>run</code> once for each function.</td></tr>
+  <tr><td><code>struct CountInstrs</code> with <code>run(Function &amp;, …)</code></td><td>The pass. A pass is a struct that has a <code>run</code> method. The function pass manager (<code>FunctionPassManager</code>, named <code>FPM</code> in this file) holds a list of passes, and each <code>addPass</code> adds one to the list. For each function in the IR file, it calls <code>run</code> of each pass in its list, in order.</td></tr>
   <tr><td><code>PreservedAnalyses::all()</code></td><td>The return value tells the pass manager what the pass left intact. This pass changed nothing, so everything is intact.</td></tr>
   <tr><td><code>llvmGetPassPluginInfo</code></td><td>The entry point of the plugin. <code>opt</code> loads the shared library, calls this function, and learns that the name <code>count-instrs</code> means this pass.</td></tr>
 </table>
 <p>Build it as a shared library. Then run a pipeline of three steps: count, <code>mem2reg</code>, count again.</p>
 {{cmd:plugin}}
 {{out:plugin}}
-<p><code>mem2reg</code> took the function from 16 instructions to 6, and your pass measured it. A pass is only a class until something registers it under a name and something puts that name in a pipeline.</p>
+<p>The list has three passes, and your pass is in it twice. The file has one function, so <code>run</code> of your pass was called twice. <code>mem2reg</code> took the function from 16 instructions to 6, and your pass measured it. A pass is only a class until something registers it under a name and something puts that name in a pipeline.</p>
 
 <h3>1.9 What you have now</h3>
 <table>
