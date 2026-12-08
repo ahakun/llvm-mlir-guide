@@ -575,6 +575,7 @@ define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 nou
 <p>Some systems do use LLVM to compile at run time, for example the Julia language, and PostgreSQL for database queries. They build IR in memory, as in section 1.7, and compile it at once. They do not ship bitcode files to users the way Java ships <code>.class</code> files.</p>
 
 <h3>1.7 LLVM as a library: your own program makes the IR</h3>
+<p>Our program does by hand the IR-building part of what <code>clang</code> does for <code>sum_relu.c</code>, through the same builder in the same library. It does not read any C program. Our calls are fixed in <code>main</code>, so our program can make only this one function.</p>
 <p>This section makes one big change. In sections 1.1 to 1.6 the IR came from a C file: <code>clang</code> read <code>sum_relu.c</code> and wrote the IR. In this section there is no C file. A small program that you build makes the same IR.</p>
 <div class="box limit"><span class="tag">Take care</span><p>The program is written in C++, but this section is not about compiling C++ to IR. The C++ program takes the place of <code>clang</code>: it is the thing that <b>makes</b> IR. It has no input file.</p></div>
 <p>This is possible because LLVM is first a set of libraries. The tools that you ran are small programs that call these libraries. <code>clang</code> does three things:</p>
