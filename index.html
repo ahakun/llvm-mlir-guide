@@ -511,7 +511,12 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <p>The second command printed two lines from the IR file:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-pc-linux-gnu"</code></pre></figure>
-<p>The <code>target triple</code> line is what made <code>llc</code> write x86 code. You did not ask <code>clang</code> for a target in section 1.1. With no flag, <code>clang</code> compiles for its default target, which is this machine, and writes that target into the file. <code>clang --version</code> prints it as “Target”. To ask for a different one, give <code>clang</code> the flag <code>--target=…</code>, for example <code>--target=aarch64-linux-gnu</code>.</p>
+<p>The <code>target triple</code> line is what made <code>llc</code> write x86 code. You did not ask <code>clang</code> for a target in section 1.1. With no flag, <code>clang</code> compiles for its default target, which is this machine, and writes that target into the file. <code>clang --version</code> prints it as “Target”.</p>
+<p>To get IR for a different CPU, add the flag <code>--target=…</code> to the command of section 1.1 that writes the IR. The rest of the command stays the same:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang --target=aarch64-linux-gnu -O2 -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.arm64.ll</span>
+<span class="prompt">$ </span><span class="line">grep -E '^target triple' out/sum_relu.arm64.ll</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">target triple = "aarch64-unknown-linux-gnu"</code></pre></figure>
+<p>The file now names a 64-bit Arm target, and <code>llc</code> would write Arm code for it.</p>
 <p><code>llc</code> holds the backends of many CPU families (<code>llc --version</code> lists them) and chooses one in this order:</p>
 <ol>
   <li>The flag <code>-mtriple=…</code>, if you give it. Section 1.7 uses it.</li>

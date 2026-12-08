@@ -53,6 +53,10 @@ STEPS = [
         "llc out/sum_relu.O2.ll -o out/sum_relu.x86.s",
         "grep -E '^target' out/sum_relu.O2.ll",
     ]),
+    ("target-flag", [
+        f"clang --target=aarch64-linux-gnu -O2 -S -emit-llvm {L}/sum_relu.c -o out/sum_relu.arm64.ll",
+        "grep -E '^target triple' out/sum_relu.arm64.ll",
+    ]),
     ("bitcode", [
         "llvm-as out/sum_relu.O2.ll -o out/sum_relu.bc",
         "wc -c out/sum_relu.O2.ll out/sum_relu.bc",
