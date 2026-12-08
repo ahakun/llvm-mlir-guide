@@ -324,7 +324,8 @@ Ubuntu LLVM version 22.1.8
   <tr><td><code>11:</code> and <code>12:</code></td><td>Labels. Each starts a new <b>basic block</b>.</td></tr>
   <tr><td><code>ret i32 %13</code></td><td>Return.</td></tr>
 </table>
-<p>The numbers are automatic names. The two parameters are <code>%0</code> and <code>%1</code>, the first block is <code>2</code>, and the count continues from there.</p>
+<p>The numbers are automatic names. Each thing in a function that has no name of its own gets the next number, from one counter. The two parameters get <code>%0</code> and <code>%1</code>. The first basic block needs a name too, because jumps and <code>phi</code> refer to blocks. It gets <code>2</code>, but its label line <code>2:</code> is not printed. That is why the first instruction is <code>%3</code> and not <code>%2</code>. You can see the hidden name in the comment <code>; preds = %2</code>: “this block is entered from block 2”. The blocks <code>11</code> and <code>12</code> get their numbers from the same counter.</p>
+<div class="box"><span class="tag">Why store the parameters and load them again?</span><p>It is not necessary, and the IR can use <code>%0</code> and <code>%1</code> directly. Section 1.3 removes these lines and the add becomes <code>add nsw i32 %0, %1</code>. The frontend writes them because in C a parameter is a variable: the code can assign to it (<code>a = 5;</code>) or take its address (<code>&amp;a</code>). An IR value such as <code>%0</code> is given once and has no address. Thus at <code>-O0</code> <code>clang</code> uses one rule for each variable, parameters included: make a stack slot, <code>store</code> on each write, <code>load</code> on each read. The rule is always correct and needs no analysis. The optimizer removes the slots that are not necessary.</p></div>
 <p>These are the nouns of LLVM IR:</p>
 <table>
   <tr><th>Noun</th><th>What it is</th><th>In this example</th></tr>
