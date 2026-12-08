@@ -29,8 +29,18 @@ def options(raw):
     opts = {}
     for item in filter(None, raw.split("|")):
         key, _, value = item.partition("=")
-        opts[key] = value
+        opts[key.strip()] = value.strip()
     return opts
+
+
+def annotate(lines, opts, what):
+    notes = {int(k[4:]) - 1: v for k, v in opts.items() if k.startswith("note")}
+    width = max((len(lines[i]) for i in notes), default=0)
+    for i, text in notes.items():
+        if not lines[i].strip() or ";" in lines[i]:
+            fail(f"{what}: note{i + 1} is on a blank or already commented line")
+        lines[i] = f"{lines[i]:<{width}}  ; {text}"
+    return bool(notes)
 
 
 def select(lines, opts, what):
@@ -54,10 +64,11 @@ def select(lines, opts, what):
     return lines
 
 
-def figure(kind, caption, lines, lang):
+def figure(kind, caption, lines, lang, noted=False):
     code = html.escape("\n".join(lines), quote=False)
+    extra = "<span>comments at line ends added by the guide</span>" if noted else ""
     return (f'<figure class="code {kind}"><figcaption><span class="badge">{BADGE[kind]}</span>'
-            f'<span class="where">{html.escape(caption)}</span></figcaption>'
+            f'<span class="where">{html.escape(caption)}</span>{extra}</figcaption>'
             f'<pre><code data-lang="{lang}">{code}</code></pre></figure>')
 
 
@@ -72,19 +83,15 @@ def expand(match):
         return html.escape(" ".join(read(ROOT / "out" / f"{arg}.out.txt")).strip())
     if kind == "out":
         lines = select(read(ROOT / "out" / f"{arg}.out.txt"), opts, what)
-        return figure("ran", opts.get("cap", "output"), lines, opts.get("lang", "text"))
+        return figure("ran", opts.get("cap", "output"), lines, opts.get("lang", "text"), annotate(lines, opts, what))
     if kind == "file":
         path = ROOT / arg
         lines = select(read(path), opts, what)
-        notes = {int(k[4:]) - 1: v for k, v in opts.items() if k.startswith("note")}
-        width = max((len(lines[i]) for i in notes), default=0)
-        for i, text in notes.items():
-            lines[i] = f"{lines[i]:<{width}}  ; {text}"
         caption = opts.get("cap", arg)
         if "lines" in opts:
             caption += f", lines {opts['lines']}"
         return figure("ran" if arg.startswith("out/") else "example", caption, lines,
-                      opts.get("lang", LANG.get(path.suffix, "text")))
+                      opts.get("lang", LANG.get(path.suffix, "text")), annotate(lines, opts, what))
     if kind in ("repo", "git"):
         ref = None
         if kind == "git":
@@ -113,7 +120,7 @@ def main():
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             check=True, capture_output=True, text=True).stdout.strip()
     body = "\n".join((ROOT / "src" / name).read_text() for name in PARTS)
-    for found in re.findall(r"\{\{.*?\}\}", body):
+    for found in re.findall(r"\{\{.*?\}\}", body, re.S):
         if not PLACEHOLDER.fullmatch(found):
             fail(f"malformed placeholder {found!r}")
     body = PLACEHOLDER.sub(expand, body).replace("@@COMMIT@@", commit)

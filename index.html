@@ -286,31 +286,40 @@ Ubuntu LLVM version 22.1.8
     s = 0;
   return s;
 }</code></pre></figure>
-<p>Ask <code>clang</code> to stop after the frontend and write the IR as text. Do it twice: without optimization (<code>-O0</code>) and with it (<code>-O2</code>).</p>
+<p>Ask <code>clang</code> to stop before it makes machine code and to write the IR as text. Do it twice: without optimization (<code>-O0</code>) and with it (<code>-O2</code>).</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -O0 -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.O0.ll</span>
 <span class="prompt">$ </span><span class="line">clang -O2 -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.O2.ll</span></pre></div>
-<p>This is the function in the <code>-O0</code> file:</p>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O0.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
-  %3 = alloca i32, align 4
-  %4 = alloca i32, align 4
-  %5 = alloca i32, align 4
-  store i32 %0, ptr %3, align 4
-  store i32 %1, ptr %4, align 4
-  %6 = load i32, ptr %3, align 4
-  %7 = load i32, ptr %4, align 4
-  %8 = add nsw i32 %6, %7
-  store i32 %8, ptr %5, align 4
-  %9 = load i32, ptr %5, align 4
-  %10 = icmp slt i32 %9, 0
-  br i1 %10, label %11, label %12
+<p>Two flags do this together. <code>-S</code> means “stop before the assembler and write text”. <code>-emit-llvm</code> means “write the LLVM form, not the machine form”.</p>
+<table>
+  <tr><th>Flags</th><th>What <code>clang</code> writes</th></tr>
+  <tr><td>none</td><td>An executable. <code>clang</code> goes all the way and links.</td></tr>
+  <tr><td><code>-c</code></td><td>An object file (<code>.o</code>): machine code, not linked.</td></tr>
+  <tr><td><code>-S</code></td><td>Assembly text (<code>.s</code>) for your CPU.</td></tr>
+  <tr><td><code>-S -emit-llvm</code></td><td>LLVM IR as text (<code>.ll</code>). This is what you did.</td></tr>
+  <tr><td><code>-c -emit-llvm</code></td><td>LLVM IR in binary form (<code>.bc</code>, section 1.6).</td></tr>
+</table>
+<p>This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O0.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
+  %3 = alloca i32, align 4         ; room for a on the stack (4-byte aligned)
+  %4 = alloca i32, align 4         ; room for b
+  %5 = alloca i32, align 4         ; room for s
+  store i32 %0, ptr %3, align 4    ; copy parameter a into its slot
+  store i32 %1, ptr %4, align 4    ; copy parameter b into its slot
+  %6 = load i32, ptr %3, align 4   ; read a
+  %7 = load i32, ptr %4, align 4   ; read b
+  %8 = add nsw i32 %6, %7          ; a + b
+  store i32 %8, ptr %5, align 4    ; s = a + b
+  %9 = load i32, ptr %5, align 4   ; read s
+  %10 = icmp slt i32 %9, 0         ; s &lt; 0 ?
+  br i1 %10, label %11, label %12  ; yes: block 11, no: block 12
 
 11:                                               ; preds = %2
-  store i32 0, ptr %5, align 4
-  br label %12
+  store i32 0, ptr %5, align 4     ; s = 0
+  br label %12                     ; go on to block 12
 
 12:                                               ; preds = %11, %2
-  %13 = load i32, ptr %5, align 4
-  ret i32 %13
+  %13 = load i32, ptr %5, align 4  ; read s
+  ret i32 %13                      ; return s
 }</code></pre></figure>
 <p>How to read it:</p>
 <table class="wrapfirst">
@@ -382,10 +391,10 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 
 <h3>1.2 The optimizer at work</h3>
 <p>The same function from the <code>-O2</code> file:</p>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O2.ll</span></figcaption><pre><code data-lang="llvm">define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 noundef %1) local_unnamed_addr #0 {
-  %3 = add nsw i32 %1, %0
-  %4 = tail call i32 @llvm.smax.i32(i32 %3, i32 0)
-  ret i32 %4
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O2.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 noundef %1) local_unnamed_addr #0 {
+  %3 = add nsw i32 %1, %0                           ; a + b
+  %4 = tail call i32 @llvm.smax.i32(i32 %3, i32 0)  ; max(a + b, 0)
+  ret i32 %4                                        ; return it
 }</code></pre></figure>
 <p>Sixteen instructions became three. The stack slots are gone, the branch is gone, and the three basic blocks became one. <code>@llvm.smax.i32</code> is an <b>intrinsic</b>: a function that LLVM itself knows the meaning of. This one is “signed maximum”. The function is now <code>max(a + b, 0)</code>.</p>
 <p>The first line also has something new, <code>range(i32 0, -2147483648)</code>. It is a fact that the optimizer proved and wrote down for later steps: the result is never negative.</p>
@@ -403,27 +412,27 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag (<code>-disable-O0-optnone</code>) leaves the mark out.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -O0 -Xclang -disable-O0-optnone -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.raw.ll</span>
 <span class="prompt">$ </span><span class="line">opt -passes=mem2reg -S out/sum_relu.raw.ll -o out/sum_relu.mem2reg.ll</span></pre></div>
-<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly. The three comments after <code>;</code> are added by this guide; your file does not have them.</p>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.mem2reg.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
-  %3 = add nsw i32 %0, %1       ; s = a + b, on the parameters directly
-  %4 = icmp slt i32 %3, 0       ; is s &lt; 0 ?  %4 is one bit
-  br i1 %4, label %5, label %6  ; yes: go to block 5, no: go to block 6
+<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly:</p>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.mem2reg.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
+  %3 = add nsw i32 %0, %1              ; s = a + b, directly on %0 and %1
+  %4 = icmp slt i32 %3, 0              ; is s &lt; 0 ?  %4 is one bit
+  br i1 %4, label %5, label %6         ; yes: to block 5, no: to block 6
 
 5:                                                ; preds = %2
-  br label %6
+  br label %6                          ; s = 0 is gone, only the jump stays
 
 6:                                                ; preds = %5, %2
-  %.0 = phi i32 [ 0, %5 ], [ %3, %2 ]
-  ret i32 %.0
+  %.0 = phi i32 [ 0, %5 ], [ %3, %2 ]  ; from block 5: 0, from block 2: %3
+  ret i32 %.0                          ; return s
 }</code></pre></figure>
 <p>Look at the <code>phi</code> line. In the C code, <code>s</code> is assigned twice. In SSA a value is given once, so there are two values: <code>%3</code> (the sum) and the constant <code>0</code>. Where the two paths meet, <code>phi</code> picks one:</p>
 <div class="box"><span class="tag">How to read phi</span><p><code>%.0 = phi i32 [ 0, %5 ], [ %3, %2 ]</code> means: “<code>%.0</code> is <code>0</code> if we came here from block <code>5</code>, and <code>%3</code> if we came here from block <code>2</code>.”</p></div>
 <p>Now run three passes, one after the other:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">opt -passes='mem2reg,simplifycfg,instcombine' -S out/sum_relu.raw.ll -o out/sum_relu.three.ll</span></pre></div>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.three.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
-  %3 = add nsw i32 %0, %1
-  %spec.select = call i32 @llvm.smax.i32(i32 %3, i32 0)
-  ret i32 %spec.select
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.three.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
+  %3 = add nsw i32 %0, %1                                ; a + b
+  %spec.select = call i32 @llvm.smax.i32(i32 %3, i32 0)  ; max(a + b, 0)
+  ret i32 %spec.select                                   ; return it
 }</code></pre></figure>
 <p><code>simplifycfg</code> removed the branch (“CFG” is the control-flow graph, the picture of blocks and jumps). <code>instcombine</code> recognised the pattern as a maximum. Three passes gave the form that <code>-O2</code> gave.</p>
 <p><code>-O2</code> is such a list, only longer. You can print it:</p>
@@ -442,47 +451,47 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -O0 -Xclang -disable-O0-optnone -S -emit-llvm examples/llvm/sum_to.c -o out/sum_to.raw.ll</span>
 <span class="prompt">$ </span><span class="line">opt -passes=mem2reg -S out/sum_to.raw.ll -o out/sum_to.mem2reg.ll</span>
 <span class="prompt">$ </span><span class="line">clang -O2 -S -emit-llvm examples/llvm/sum_to.c -o out/sum_to.O2.ll</span></pre></div>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_to.mem2reg.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_to(i32 noundef %0) #0 {
-  br label %2
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_to.mem2reg.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_to(i32 noundef %0) #0 {
+  br label %2                           ; go to the loop header
 
 2:                                                ; preds = %6, %1
-  %.01 = phi i32 [ 0, %1 ], [ %5, %6 ]
-  %.0 = phi i32 [ 0, %1 ], [ %7, %6 ]
-  %3 = icmp slt i32 %.0, %0
-  br i1 %3, label %4, label %8
+  %.01 = phi i32 [ 0, %1 ], [ %5, %6 ]  ; s: 0 at the start, %5 after a turn
+  %.0 = phi i32 [ 0, %1 ], [ %7, %6 ]   ; i: 0 at the start, %7 after a turn
+  %3 = icmp slt i32 %.0, %0             ; i &lt; n ?
+  br i1 %3, label %4, label %8          ; yes: loop body (4), no: leave (8)
 
 4:                                                ; preds = %2
-  %5 = add nsw i32 %.01, %.0
-  br label %6
+  %5 = add nsw i32 %.01, %.0            ; s + i
+  br label %6                           ; go to the step
 
 6:                                                ; preds = %4
-  %7 = add nsw i32 %.0, 1
-  br label %2, !llvm.loop !6
+  %7 = add nsw i32 %.0, 1               ; i + 1
+  br label %2, !llvm.loop !6            ; back to the loop header
 
 8:                                                ; preds = %2
-  ret i32 %.01
+  ret i32 %.01                          ; return s
 }</code></pre></figure>
 <p>Block <code>2</code> is the loop header. It has two <code>phi</code> lines, one for <code>s</code> and one for <code>i</code>. Each says: “take <code>0</code> if we came from the start (block <code>1</code>), take the updated value if we came around the loop (block <code>6</code>).”</p>
 <details><summary>What <code>-O2</code> does to this loop</summary>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_to.O2.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_to(i32 noundef %0) local_unnamed_addr #0 {
-  %2 = icmp sgt i32 %0, 0
-  br i1 %2, label %3, label %13
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_to.O2.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_to(i32 noundef %0) local_unnamed_addr #0 {
+  %2 = icmp sgt i32 %0, 0               ; n &gt; 0 ?
+  br i1 %2, label %3, label %13         ; no: go to the end, the sum is 0
 
 3:                                                ; preds = %1
-  %4 = add nsw i32 %0, -1
-  %5 = zext nneg i32 %4 to i33
-  %6 = add nsw i32 %0, -2
-  %7 = zext i32 %6 to i33
-  %8 = mul i33 %5, %7
-  %9 = lshr i33 %8, 1
-  %10 = trunc nuw i33 %9 to i32
-  %11 = add i32 %0, %10
-  %12 = add i32 %11, -1
+  %4 = add nsw i32 %0, -1               ; n - 1
+  %5 = zext nneg i32 %4 to i33          ; make it 33 bits wide
+  %6 = add nsw i32 %0, -2               ; n - 2
+  %7 = zext i32 %6 to i33               ; make it 33 bits wide
+  %8 = mul i33 %5, %7                   ; (n - 1) * (n - 2)
+  %9 = lshr i33 %8, 1                   ; shift right by 1: divide by 2
+  %10 = trunc nuw i33 %9 to i32         ; back to 32 bits
+  %11 = add i32 %0, %10                 ; add n
+  %12 = add i32 %11, -1                 ; subtract 1: result is n*(n-1)/2
   br label %13
 
 13:                                               ; preds = %3, %1
-  %14 = phi i32 [ 0, %1 ], [ %12, %3 ]
-  ret i32 %14
+  %14 = phi i32 [ 0, %1 ], [ %12, %3 ]  ; 0 if n &lt;= 0, the formula if not
+  ret i32 %14                           ; return it
 }</code></pre></figure>
 <p>There is no loop any more. The optimizer worked out a formula for the sum and computes it with one multiplication. <code>i33</code> is a 33-bit integer: LLVM integers can have any width, and the optimizer chose this one so that the formula gives the same result as the loop.</p>
 </details>
@@ -582,15 +591,15 @@ int main() {
 <p>Compile it against the libraries and run it. <code>llvm-config</code> prints the compiler and linker flags.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang++ examples/llvm/build_ir.cpp $(llvm-config --cxxflags --ldflags --libs core --system-libs) -o out/build_ir</span>
 <span class="prompt">$ </span><span class="line">./out/build_ir</span></pre></div>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="llvm">; ModuleID = 'demo'
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">; ModuleID = 'demo'
 source_filename = "demo"
 
 define i32 @sum_relu(i32 %0, i32 %1) {
-entry:
-  %s = add i32 %0, %1
-  %isneg = icmp slt i32 %s, 0
-  %r = select i1 %isneg, i32 0, i32 %s
-  ret i32 %r
+entry:                                  ; first block; the program named it
+  %s = add i32 %0, %1                   ; a + b
+  %isneg = icmp slt i32 %s, 0           ; s &lt; 0 ?
+  %r = select i1 %isneg, i32 0, i32 %s  ; 0 if %isneg is 1, s if not
+  ret i32 %r                            ; return it
 }</code></pre></figure>
 <p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
 <div class="tabs">
@@ -904,10 +913,10 @@ exit code: 1</code></pre></figure>
   }
 }</code></pre></figure>
 <p>After the second, it is LLVM IR:</p>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/scalars.ll</span></figcaption><pre><code data-lang="llvm">define i32 @sum_relu(i32 %0, i32 %1) {
-  %3 = add i32 %0, %1
-  %4 = call i32 @llvm.smax.i32(i32 %3, i32 0)
-  ret i32 %4
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/scalars.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define i32 @sum_relu(i32 %0, i32 %1) {
+  %3 = add i32 %0, %1                          ; a + b
+  %4 = call i32 @llvm.smax.i32(i32 %3, i32 0)  ; max(a + b, 0)
+  ret i32 %4                                   ; return it
 }</code></pre></figure>
 <table class="wrapfirst">
   <tr><th>Step</th><th>What it did</th></tr>
@@ -983,22 +992,22 @@ exit code: 1</code></pre></figure>
     <p>The same shape, with every operation replaced by its <code>llvm</code> dialect twin. <code>index</code> became <code>i64</code>: at this level a size must have a fixed width.</p>
   </div>
   <div class="panel">
-    <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/loop.ll</span></figcaption><pre><code data-lang="llvm">define i64 @sum_to(i64 %0) {
-  br label %2
+    <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/loop.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define i64 @sum_to(i64 %0) {
+  br label %2                         ; go to the loop header
 
 2:                                                ; preds = %6, %1
-  %3 = phi i64 [ %8, %6 ], [ 0, %1 ]
-  %4 = phi i64 [ %7, %6 ], [ 0, %1 ]
-  %5 = icmp slt i64 %3, %0
-  br i1 %5, label %6, label %9
+  %3 = phi i64 [ %8, %6 ], [ 0, %1 ]  ; i: %8 after a turn, 0 at the start
+  %4 = phi i64 [ %7, %6 ], [ 0, %1 ]  ; acc: %7 after a turn, 0 at the start
+  %5 = icmp slt i64 %3, %0            ; i &lt; n ?
+  br i1 %5, label %6, label %9        ; yes: loop body (6), no: leave (9)
 
 6:                                                ; preds = %2
-  %7 = add i64 %4, %3
-  %8 = add i64 %3, 1
-  br label %2
+  %7 = add i64 %4, %3                 ; acc + i
+  %8 = add i64 %3, 1                  ; i + 1
+  br label %2                         ; back to the loop header
 
 9:                                                ; preds = %2
-  ret i64 %4
+  ret i64 %4                          ; return acc
 }</code></pre></figure>
     <p>The export turned the two block arguments into two <code>phi</code> instructions. Compare with the <code>mem2reg</code> result in section 1.4, which came from C: it has the same shape.</p>
   </div>

@@ -93,7 +93,11 @@
 <p>After the first command, every operation is in the <code>llvm</code> dialect:</p>
 {{file:out/scalars.llvm.mlir}}
 <p>After the second, it is LLVM IR:</p>
-{{file:out/scalars.ll|fn=sum_relu}}
+{{file:out/scalars.ll|fn=sum_relu
+|note2=a + b
+|note3=max(a + b, 0)
+|note4=return it
+}}
 <table class="wrapfirst">
   <tr><th>Step</th><th>What it did</th></tr>
   <tr><td><code>--convert-arith-to-llvm</code></td><td>Replaced each <code>arith</code> operation by its <code>llvm</code> dialect twin: <code>arith.addi</code> became <code>llvm.add</code>, <code>arith.maxsi</code> became <code>llvm.intr.smax</code>.</td></tr>
@@ -124,7 +128,17 @@
     <p>The same shape, with every operation replaced by its <code>llvm</code> dialect twin. <code>index</code> became <code>i64</code>: at this level a size must have a fixed width.</p>
   </div>
   <div class="panel">
-    {{file:out/loop.ll|fn=sum_to}}
+    {{file:out/loop.ll|fn=sum_to
+|note2=go to the loop header
+|note5=i: %8 after a turn, 0 at the start
+|note6=acc: %7 after a turn, 0 at the start
+|note7=i < n ?
+|note8=yes: loop body (6), no: leave (9)
+|note11=acc + i
+|note12=i + 1
+|note13=back to the loop header
+|note16=return acc
+}}
     <p>The export turned the two block arguments into two <code>phi</code> instructions. Compare with the <code>mem2reg</code> result in section 1.4, which came from C: it has the same shape.</p>
   </div>
 </div>

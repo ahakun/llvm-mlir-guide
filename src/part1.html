@@ -5,10 +5,36 @@
 <h3>1.1 From C to LLVM IR</h3>
 <p>The function adds two integers and replaces a negative result with zero. The same “add, then clamp at zero” idea comes back in every part of this guide.</p>
 {{file:examples/llvm/sum_relu.c}}
-<p>Ask <code>clang</code> to stop after the frontend and write the IR as text. Do it twice: without optimization (<code>-O0</code>) and with it (<code>-O2</code>).</p>
+<p>Ask <code>clang</code> to stop before it makes machine code and to write the IR as text. Do it twice: without optimization (<code>-O0</code>) and with it (<code>-O2</code>).</p>
 {{cmd:c-to-ir}}
-<p>This is the function in the <code>-O0</code> file:</p>
-{{file:out/sum_relu.O0.ll|fn=sum_relu}}
+<p>Two flags do this together. <code>-S</code> means “stop before the assembler and write text”. <code>-emit-llvm</code> means “write the LLVM form, not the machine form”.</p>
+<table>
+  <tr><th>Flags</th><th>What <code>clang</code> writes</th></tr>
+  <tr><td>none</td><td>An executable. <code>clang</code> goes all the way and links.</td></tr>
+  <tr><td><code>-c</code></td><td>An object file (<code>.o</code>): machine code, not linked.</td></tr>
+  <tr><td><code>-S</code></td><td>Assembly text (<code>.s</code>) for your CPU.</td></tr>
+  <tr><td><code>-S -emit-llvm</code></td><td>LLVM IR as text (<code>.ll</code>). This is what you did.</td></tr>
+  <tr><td><code>-c -emit-llvm</code></td><td>LLVM IR in binary form (<code>.bc</code>, section 1.6).</td></tr>
+</table>
+<p>This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
+{{file:out/sum_relu.O0.ll|fn=sum_relu
+|note2=room for a on the stack (4-byte aligned)
+|note3=room for b
+|note4=room for s
+|note5=copy parameter a into its slot
+|note6=copy parameter b into its slot
+|note7=read a
+|note8=read b
+|note9=a + b
+|note10=s = a + b
+|note11=read s
+|note12=s < 0 ?
+|note13=yes: block 11, no: block 12
+|note16=s = 0
+|note17=go on to block 12
+|note20=read s
+|note21=return s
+}}
 <p>How to read it:</p>
 <table class="wrapfirst">
   <tr><th>You see</th><th>It means</th></tr>
@@ -40,7 +66,11 @@
 
 <h3>1.2 The optimizer at work</h3>
 <p>The same function from the <code>-O2</code> file:</p>
-{{file:out/sum_relu.O2.ll|fn=sum_relu}}
+{{file:out/sum_relu.O2.ll|fn=sum_relu
+|note2=a + b
+|note3=max(a + b, 0)
+|note4=return it
+}}
 <p>Sixteen instructions became three. The stack slots are gone, the branch is gone, and the three basic blocks became one. <code>@llvm.smax.i32</code> is an <b>intrinsic</b>: a function that LLVM itself knows the meaning of. This one is “signed maximum”. The function is now <code>max(a + b, 0)</code>.</p>
 <p>The first line also has something new, <code>range(i32 0, -2147483648)</code>. It is a fact that the optimizer proved and wrote down for later steps: the result is never negative.</p>
 <p>Nobody wrote a rule “turn this C function into a max”. The result comes from many small, general steps. The next section runs three of them by hand.</p>
@@ -56,13 +86,24 @@
 <p>A compiler that only turns a graph into instructions for a chip, and optimizes nothing, is thus also a list of passes. Its passes are of the second kind.</p></div>
 <p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag (<code>-disable-O0-optnone</code>) leaves the mark out.</p>
 {{cmd:mem2reg}}
-<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly. The three comments after <code>;</code> are added by this guide; your file does not have them.</p>
-{{file:out/sum_relu.mem2reg.ll|fn=sum_relu|note2=s = a + b, on the parameters directly|note3=is s < 0 ?  %4 is one bit|note4=yes: go to block 5, no: go to block 6}}
+<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly:</p>
+{{file:out/sum_relu.mem2reg.ll|fn=sum_relu
+|note2=s = a + b, directly on %0 and %1
+|note3=is s < 0 ?  %4 is one bit
+|note4=yes: to block 5, no: to block 6
+|note7=s = 0 is gone, only the jump stays
+|note10=from block 5: 0, from block 2: %3
+|note11=return s
+}}
 <p>Look at the <code>phi</code> line. In the C code, <code>s</code> is assigned twice. In SSA a value is given once, so there are two values: <code>%3</code> (the sum) and the constant <code>0</code>. Where the two paths meet, <code>phi</code> picks one:</p>
 <div class="box"><span class="tag">How to read phi</span><p><code>%.0 = phi i32 [ 0, %5 ], [ %3, %2 ]</code> means: “<code>%.0</code> is <code>0</code> if we came here from block <code>5</code>, and <code>%3</code> if we came here from block <code>2</code>.”</p></div>
 <p>Now run three passes, one after the other:</p>
 {{cmd:three-passes}}
-{{file:out/sum_relu.three.ll|fn=sum_relu}}
+{{file:out/sum_relu.three.ll|fn=sum_relu
+|note2=a + b
+|note3=max(a + b, 0)
+|note4=return it
+}}
 <p><code>simplifycfg</code> removed the branch (“CFG” is the control-flow graph, the picture of blocks and jumps). <code>instcombine</code> recognised the pattern as a maximum. Three passes gave the form that <code>-O2</code> gave.</p>
 <p><code>-O2</code> is such a list, only longer. You can print it:</p>
 {{cmd:o2-pipeline}}
@@ -73,10 +114,35 @@
 <p>A loop changes its variables on every turn. This is how SSA writes that down.</p>
 {{file:examples/llvm/sum_to.c}}
 {{cmd:loop}}
-{{file:out/sum_to.mem2reg.ll|fn=sum_to}}
+{{file:out/sum_to.mem2reg.ll|fn=sum_to
+|note2=go to the loop header
+|note5=s: 0 at the start, %5 after a turn
+|note6=i: 0 at the start, %7 after a turn
+|note7=i < n ?
+|note8=yes: loop body (4), no: leave (8)
+|note11=s + i
+|note12=go to the step
+|note15=i + 1
+|note16=back to the loop header
+|note19=return s
+}}
 <p>Block <code>2</code> is the loop header. It has two <code>phi</code> lines, one for <code>s</code> and one for <code>i</code>. Each says: “take <code>0</code> if we came from the start (block <code>1</code>), take the updated value if we came around the loop (block <code>6</code>).”</p>
 <details><summary>What <code>-O2</code> does to this loop</summary>
-{{file:out/sum_to.O2.ll|fn=sum_to}}
+{{file:out/sum_to.O2.ll|fn=sum_to
+|note2=n > 0 ?
+|note3=no: go to the end, the sum is 0
+|note6=n - 1
+|note7=make it 33 bits wide
+|note8=n - 2
+|note9=make it 33 bits wide
+|note10=(n - 1) * (n - 2)
+|note11=shift right by 1: divide by 2
+|note12=back to 32 bits
+|note13=add n
+|note14=subtract 1: result is n*(n-1)/2
+|note18=0 if n <= 0, the formula if not
+|note19=return it
+}}
 <p>There is no loop any more. The optimizer worked out a formula for the sum and computes it with one multiplication. <code>i33</code> is a 33-bit integer: LLVM integers can have any width, and the optimizer chose this one so that the formula gives the same result as the loop.</p>
 </details>
 
@@ -126,7 +192,13 @@
 </table>
 <p>Compile it against the libraries and run it. <code>llvm-config</code> prints the compiler and linker flags.</p>
 {{cmd:irbuilder}}
-{{out:irbuilder|lang=llvm}}
+{{out:irbuilder|lang=llvm
+|note5=first block; the program named it
+|note6=a + b
+|note7=s < 0 ?
+|note8=0 if %isneg is 1, s if not
+|note9=return it
+}}
 <p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
 <div class="tabs">
   <div class="tablist"><button type="button">x86-64</button><button type="button">AArch64 (Arm)</button><button type="button">RISC-V</button></div>
