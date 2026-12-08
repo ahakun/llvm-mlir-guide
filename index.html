@@ -392,7 +392,14 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <p>Nobody wrote a rule “turn this C function into a max”. The result comes from many small, general steps. The next section runs three of them by hand.</p>
 
 <h3>1.3 Passes: the optimizer is a list of small rewrites</h3>
-<p>A <b>pass</b> is one step of the optimizer. It reads the IR and maybe changes it. <code>opt</code> is the tool that runs the passes you name.</p>
+<p>A <b>pass</b> is one step that reads the IR and maybe changes it. In this part the passes belong to the optimizer: IR goes in, and better IR of the same kind comes out. <code>opt</code> is the tool that runs the passes you name.</p>
+<div class="box"><span class="tag">Passes are not only for optimization</span><p>A pass can do one of three kinds of work:</p>
+<ul>
+  <li><b>Optimize.</b> The IR stays at the same level and becomes better. This section.</li>
+  <li><b>Lower.</b> Replace the IR by IR that is nearer to the machine. The LLVM backend of section 1.5 is also a list of passes, and instruction selection is one of them. In MLIR this is the main use: sections 2.5 and 3.10, and nearly every step of Part 4.</li>
+  <li><b>Analyze or check.</b> Change nothing. The verifier is such a pass, and so is the counting pass that you write in section 1.8.</li>
+</ul>
+<p>A compiler that only turns a graph into instructions for a chip, and optimizes nothing, is thus also a list of passes. Its passes are of the second kind.</p></div>
 <p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag leaves the mark out.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -O0 -Xclang -disable-O0-optnone -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.raw.ll</span>
 <span class="prompt">$ </span><span class="line">opt -passes=mem2reg -S out/sum_relu.raw.ll -o out/sum_relu.mem2reg.ll</span></pre></div>
