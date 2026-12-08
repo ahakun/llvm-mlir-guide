@@ -400,14 +400,14 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
   <li><b>Analyze or check.</b> Change nothing. The verifier is such a pass, and so is the counting pass that you write in section 1.8.</li>
 </ul>
 <p>A compiler that only turns a graph into instructions for a chip, and optimizes nothing, is thus also a list of passes. Its passes are of the second kind.</p></div>
-<p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag <code>-disable-O0-optnone</code> leaves the mark out. The <code>-Xclang</code> before it does nothing on its own: it hands the next word to the inner compiler. The <code>clang</code> that you type is a <b>driver</b>, which reads your options and then starts the real compiler, <code>clang -cc1</code>. Some options exist only in that inner compiler, and <code>-Xclang</code> is the way to reach them.</p>
+<p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag (<code>-disable-O0-optnone</code>) leaves the mark out.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">clang -O0 -Xclang -disable-O0-optnone -S -emit-llvm examples/llvm/sum_relu.c -o out/sum_relu.raw.ll</span>
 <span class="prompt">$ </span><span class="line">opt -passes=mem2reg -S out/sum_relu.raw.ll -o out/sum_relu.mem2reg.ll</span></pre></div>
-<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly:</p>
+<p><code>mem2reg</code> means “memory to register”. It removes stack slots and uses values directly. The three comments after <code>;</code> are added by this guide; your file does not have them.</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.mem2reg.ll</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
-  %3 = add nsw i32 %0, %1
-  %4 = icmp slt i32 %3, 0
-  br i1 %4, label %5, label %6
+  %3 = add nsw i32 %0, %1       ; s = a + b, on the parameters directly
+  %4 = icmp slt i32 %3, 0       ; is s &lt; 0 ?  %4 is one bit
+  br i1 %4, label %5, label %6  ; yes: go to block 5, no: go to block 6
 
 5:                                                ; preds = %2
   br label %6

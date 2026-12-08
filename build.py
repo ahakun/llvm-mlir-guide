@@ -76,6 +76,10 @@ def expand(match):
     if kind == "file":
         path = ROOT / arg
         lines = select(read(path), opts, what)
+        notes = {int(k[4:]) - 1: v for k, v in opts.items() if k.startswith("note")}
+        width = max((len(lines[i]) for i in notes), default=0)
+        for i, text in notes.items():
+            lines[i] = f"{lines[i]:<{width}}  ; {text}"
         caption = opts.get("cap", arg)
         if "lines" in opts:
             caption += f", lines {opts['lines']}"
