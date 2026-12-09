@@ -118,6 +118,9 @@ STEPS = [
         f"mlir-opt --canonicalize {M}/fold_test.mlir | FileCheck --check-prefix=BAD {M}/fold_test.mlir; "
         "echo \"exit code: $?\"",
     ]),
+    ("lit", [
+        f"lit -v {M}; echo \"exit code: $?\"",
+    ]),
     ("mlir-scalars-to-llvm", [
         "mlir-opt --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts "
         f"{M}/scalars.mlir -o out/scalars.llvm.mlir",

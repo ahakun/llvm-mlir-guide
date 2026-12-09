@@ -924,7 +924,7 @@ func.func @f(%x: i32) -&gt; i32 {
   <tr><td><code>// CHECK-LABEL:</code>, <code>// CHECK-NEXT:</code></td><td>Patterns that <code>FileCheck</code> must find in the output, in this order. <code>-NEXT</code> means “on the very next line”.</td></tr>
   <tr><td><code>%[[C5:.*]]</code> and later <code>%[[C5]]</code></td><td>Capture whatever name is printed here, and require the same name later. Tests must not depend on the automatic names.</td></tr>
 </table>
-<p><code>lit</code> needs a configuration file for a folder of tests. This folder has none, so run the <code>RUN</code> line by hand. A test that passes prints nothing:</p>
+<p>First do by hand what <code>lit</code> does for one file: put the path of the file in place of <code>%s</code> and run the <code>RUN</code> line. A test that passes prints nothing:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt --canonicalize examples/mlir/fold_test.mlir | FileCheck examples/mlir/fold_test.mlir; echo "exit code: $?"</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">exit code: 0</code></pre></figure>
 <details><summary>What a failing test looks like</summary>
@@ -967,6 +967,30 @@ check:7'0     ~
 &gt;&gt;&gt;&gt;&gt;&gt;
 exit code: 1</code></pre></figure>
 </details>
+<h4>Run the tests with lit</h4>
+<p><code>lit</code> does the same for each test file in a folder, and prints a summary. It needs a small configuration file in that folder. This is the one for <code>examples/mlir</code>:</p>
+<figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/mlir/lit.cfg.py</span></figcaption><pre><code data-lang="text">import os
+import lit.formats
+
+config.name = "guide-examples"
+# A test is a file with RUN lines; lit runs them as shell commands.
+config.test_format = lit.formats.ShTest()
+config.suffixes = [".mlir"]
+# These files are examples, not tests: they have no RUN line.
+config.excludes = ["scalars.mlir", "fold.mlir", "loop.mlir"]
+# Where lit keeps its own files.
+config.test_exec_root = os.path.join(os.path.dirname(__file__), "..", "..", "out", "lit")</code></pre></figure>
+<p>Give <code>lit</code> the folder. It finds the test files, runs the <code>RUN</code> line of each, and reports:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">lit -v examples/mlir; echo "exit code: $?"</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-- Testing: 1 tests, 1 workers --
+PASS: guide-examples :: fold_test.mlir (1 of 1)
+
+Testing Time: 0.07s
+
+Total Discovered Tests: 1
+  Passed: 1 (100.00%)
+exit code: 0</code></pre></figure>
+<p>The folder has one test, and it passed. Your time will be different. If a test fails, <code>lit</code> prints <code>FAIL</code> for it with the message of <code>FileCheck</code>, and the exit code is 1. A real project has hundreds of such files and runs them all with one <code>lit</code> command.</p>
 
 <h3>2.5 Lowering: from one dialect to the next</h3>
 <p>To <b>lower</b> is to replace operations of one dialect by operations of a dialect nearer to the machine. Take the first example, <code>scalars.mlir</code>, down to LLVM IR in two steps.</p>
@@ -2023,7 +2047,7 @@ module {
 <p>The <code>CHECK</code> lines describe the IR after the pass: the function takes the built-in <code>tensor&lt;4x4xf32&gt;</code>, there is a <code>tensor.empty</code>, and a <code>linalg.add</code> that uses it. Run the <code>RUN</code> line by hand, as in section 2.4:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt --nnsimple-lower-to-linalg ../nnsimple-exercises/test/NNSimple/nnsimple-linalg-lowering.mlir | FileCheck ../nnsimple-exercises/test/NNSimple/nnsimple-linalg-lowering.mlir; echo "exit code: $?"</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">exit code: 0</code></pre></figure>
-<p>The build of the repository also has a target named <code>check-nnsimple</code> that runs all the test files with <code>lit</code>. This guide does not use it. <code>CURRICULUM.md</code> in the repository lists the tests that are known to fail, and why.</p>
+<p>The repository also declares a target named <code>check-nnsimple</code> that runs all its test files with <code>lit</code>. The build of this guide does not have that target: the repository adds its test folder only if <code>MLIR_INCLUDE_TESTS</code> is set, and with the installed packages it is not. <code>CURRICULUM.md</code> in the repository lists the tests that are known to fail, and why.</p>
 
 <h3>3.13 Who wrote what</h3>
 <table class="wrapfirst">

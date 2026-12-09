@@ -89,7 +89,7 @@
   <tr><td><code>// CHECK-LABEL:</code>, <code>// CHECK-NEXT:</code></td><td>Patterns that <code>FileCheck</code> must find in the output, in this order. <code>-NEXT</code> means “on the very next line”.</td></tr>
   <tr><td><code>%[[C5:.*]]</code> and later <code>%[[C5]]</code></td><td>Capture whatever name is printed here, and require the same name later. Tests must not depend on the automatic names.</td></tr>
 </table>
-<p><code>lit</code> needs a configuration file for a folder of tests. This folder has none, so run the <code>RUN</code> line by hand. A test that passes prints nothing:</p>
+<p>First do by hand what <code>lit</code> does for one file: put the path of the file in place of <code>%s</code> and run the <code>RUN</code> line. A test that passes prints nothing:</p>
 {{cmd:filecheck}}
 {{out:filecheck}}
 <details><summary>What a failing test looks like</summary>
@@ -97,6 +97,13 @@
 {{cmd:filecheck-fail}}
 {{out:filecheck-fail}}
 </details>
+<h4>Run the tests with lit</h4>
+<p><code>lit</code> does the same for each test file in a folder, and prints a summary. It needs a small configuration file in that folder. This is the one for <code>examples/mlir</code>:</p>
+{{file:examples/mlir/lit.cfg.py}}
+<p>Give <code>lit</code> the folder. It finds the test files, runs the <code>RUN</code> line of each, and reports:</p>
+{{cmd:lit}}
+{{out:lit}}
+<p>The folder has one test, and it passed. Your time will be different. If a test fails, <code>lit</code> prints <code>FAIL</code> for it with the message of <code>FileCheck</code>, and the exit code is 1. A real project has hundreds of such files and runs them all with one <code>lit</code> command.</p>
 
 <h3>2.5 Lowering: from one dialect to the next</h3>
 <p>To <b>lower</b> is to replace operations of one dialect by operations of a dialect nearer to the machine. Take the first example, <code>scalars.mlir</code>, down to LLVM IR in two steps.</p>

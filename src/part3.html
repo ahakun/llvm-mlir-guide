@@ -209,7 +209,7 @@
 <p>The <code>CHECK</code> lines describe the IR after the pass: the function takes the built-in <code>tensor&lt;4x4xf32&gt;</code>, there is a <code>tensor.empty</code>, and a <code>linalg.add</code> that uses it. Run the <code>RUN</code> line by hand, as in section 2.4:</p>
 {{cmd:nn-test}}
 {{out:nn-test}}
-<p>The build of the repository also has a target named <code>check-nnsimple</code> that runs all the test files with <code>lit</code>. This guide does not use it. <code>CURRICULUM.md</code> in the repository lists the tests that are known to fail, and why.</p>
+<p>The repository also declares a target named <code>check-nnsimple</code> that runs all its test files with <code>lit</code>. The build of this guide does not have that target: the repository adds its test folder only if <code>MLIR_INCLUDE_TESTS</code> is set, and with the installed packages it is not. <code>CURRICULUM.md</code> in the repository lists the tests that are known to fail, and why.</p>
 
 <h3>3.13 Who wrote what</h3>
 <table class="wrapfirst">
