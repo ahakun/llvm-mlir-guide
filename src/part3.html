@@ -129,6 +129,12 @@
   <li>The C++ compiler compiles the generated C++ together with the hand-written C++ into the library, and links the tool <code>nnsimple-opt</code>. The <code>ninja</code> command of section 3.1 did steps 2 and 3.</li>
   <li>You give the tool a <code>.mlir</code> text file. For each <code>nnsimple.add</code> in the text, the tool calls the generated <code>AddOp::parse</code>, which makes the operation in memory. Then the tool runs the checks. To write the result, it calls the generated <code>AddOp::print</code>.</li>
 </ol>
+<p><b>So the C++ reads MLIR and writes MLIR?</b> Yes. Once this C++ is compiled into the tool <code>nnsimple-opt</code>, the tool reads MLIR text and writes MLIR text. What happens in between depends on the options that you give it:</p>
+<ul>
+  <li><b>No pass</b> (this section): it reads the text, builds the operations in memory, checks them, and prints the same IR again.</li>
+  <li><b>With a pass</b> (sections 3.7 to 3.10): it changes the IR in memory before it prints. For example, the fuse pass turns <code>nnsimple.add</code> plus <code>nnsimple.relu</code> into one <code>nnsimple.fused_add_relu</code>, and the lowering pass replaces the nnsimple operations by <code>linalg</code> and <code>tensor</code> operations.</li>
+</ul>
+<p>The output is MLIR in each case, also after the lowering: it only uses other dialects. The step from MLIR to LLVM IR comes later. Other tools do it (<code>mlir-opt</code> passes and <code>mlir-translate</code>), and Part 4 shows them.</p>
 <p>So the generated C++ does not make the IR. It is what lets the tool understand IR text that has nnsimple operations and types in it. The plain <code>mlir-opt</code> does not have this C++, and it rejects such a file at the first nnsimple type:</p>
 {{cmd:nn-without-dialect}}
 {{out:nn-without-dialect}}
