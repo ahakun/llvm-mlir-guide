@@ -142,7 +142,17 @@
 <p>That file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
 {{repo:test/NNSimple/nnsimple-fuse-test.mlir:5-9|expect=func.func @check_add}}
 <p>Read it with what you know from Part 2. <code>func.func</code> and <code>return</code> come from the <code>func</code> dialect. <code>nnsimple.add</code> and <code>nnsimple.relu</code> come from this dialect, in the syntax that their <code>assemblyFormat</code> lines declare. <code>%0</code> is the result of the add and the operand of the relu. Every value has the dialect's own tensor type: 64-bit floats, shape 1 by 128, layout NCHW.</p>
-<p>Give the same file to <code>nnsimple-opt</code>, with no pass. It parses the text, checks it, and prints it:</p>
+<h4>The same function in PyTorch</h4>
+<p>In a real compiler, this text is not written by hand. It comes from a model in a framework. In PyTorch, the function above looks like this:</p>
+{{file:examples/nnsimple/check_add.py}}
+<table>
+  <tr><th>In the PyTorch code</th><th>In the MLIR text above</th></tr>
+  <tr><td><code>a + b</code></td><td><code>nnsimple.add %arg0, %arg1</code></td></tr>
+  <tr><td><code>torch.relu(…)</code></td><td><code>nnsimple.relu %0</code></td></tr>
+  <tr><td>The inputs: shape 1 by 128, type <code>float64</code></td><td>The type <code>&lt;f64, [1, 128], …&gt;</code></td></tr>
+</table>
+<p>The step between the two is an <b>importer</b>: a program that reads the PyTorch model and builds the MLIR operations in memory. For PyTorch there is a real project that does this, torch-mlir. It builds operations of its own dialect, named <code>torch</code>, and not nnsimple. Then it lowers them to <code>linalg</code>, as nnsimple does in section 3.10. Nobody wrote an importer that builds nnsimple operations, so the repository has the MLIR text written by hand. PyTorch and torch-mlir are not part of the Setup of this guide, so there is no command for them here.</p>
+<p>Now give the <code>.mlir</code> file to <code>nnsimple-opt</code>, with no pass. It parses the text, checks it, and prints it:</p>
 {{cmd:nn-roundtrip}}
 {{out:nn-roundtrip|lang=mlir}}
 <p>One thing changed. Inside the two nnsimple operations, the type is printed in a short form, <code>&lt;f64, [1, 128], NCHW&gt;</code>, without <code>!nnsimple.tensor</code> in front. That comes from the generated printer of section 3.4: look for <code>printStrippedAttrOrType</code> there. An operation already knows that its operands are nnsimple tensors, so the printer leaves the name out. The parser reads both forms:</p>
