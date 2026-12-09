@@ -280,6 +280,6 @@
   <li><b>Why does the <code>-O0</code> IR use <code>alloca</code>, <code>store</code> and <code>load</code> for <code>s</code>?</b><br>It is the simplest thing a frontend can do: one stack slot for each variable. The frontend does not have to think about SSA for variables. <code>mem2reg</code> cleans it up later.</li>
   <li><b>Which tool does each job: IR to IR, IR to assembly, run IR?</b><br><code>opt</code>, <code>llc</code>, <code>lli</code>.</li>
   <li><b>What does <code>phi i32 [ 0, %1 ], [ %7, %6 ]</code> mean?</b><br>The value is <code>0</code> if the previous block was <code>1</code>, and <code>%7</code> if the previous block was <code>6</code>.</li>
-  <li><b>Try it.</b> Copy <code>examples/llvm/sum_relu.c</code>, change <code>s = 0;</code> to <code>s = -s;</code>, and look at the <code>-O2</code> IR. What do you expect?<br>The body is again an add and one intrinsic call. This time the intrinsic is <code>@llvm.abs.i32</code>, the absolute value.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/llvm/sum_relu.c out/abs.c</code>. In the copy, change <code>s = 0;</code> to <code>s = -s;</code>. Then run <code>clang -O2 -S -emit-llvm out/abs.c -o -</code> (<code>-o -</code> prints the IR on the screen). What do you expect?<br>The body is again an add and one intrinsic call. This time the intrinsic is <code>@llvm.abs.i32</code>, the absolute value.</li>
 </ol>
 </details>

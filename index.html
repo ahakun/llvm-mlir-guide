@@ -169,7 +169,7 @@ Ubuntu LLVM version 22.1.8
   <li>Inside a part, run the boxes in the order of the page. Later commands read files that earlier commands made.</li>
   <li>The input files are in <code>examples/</code>. The results go to <code>out/</code>. After a fresh clone that folder is empty, and your commands fill it. A command that you run again writes its file again.</li>
   <li>Compare what your terminal prints with the block under the command that has the label <span class="badge ran">ran here</span>.</li>
-  <li>The “Try it” questions at the end of each part ask you to change something and predict the result.</li>
+  <li>The “Try it” questions at the end of each part ask you to change something and predict the result. Change a copy in <code>out/</code>, not the file in <code>examples/</code>: the page shows the example files as they are, and the commands of the page read them.</li>
 </ul>
 <p>Two scripts do the same work without you: <code>python3 run_examples.py</code> runs every command of the guide again, and <code>python3 build.py</code> rebuilds this page from the results.</p>
 
@@ -746,7 +746,7 @@ sum_relu: 3 blocks, 6 instructions</code></pre></figure>
   <li><b>Why does the <code>-O0</code> IR use <code>alloca</code>, <code>store</code> and <code>load</code> for <code>s</code>?</b><br>It is the simplest thing a frontend can do: one stack slot for each variable. The frontend does not have to think about SSA for variables. <code>mem2reg</code> cleans it up later.</li>
   <li><b>Which tool does each job: IR to IR, IR to assembly, run IR?</b><br><code>opt</code>, <code>llc</code>, <code>lli</code>.</li>
   <li><b>What does <code>phi i32 [ 0, %1 ], [ %7, %6 ]</code> mean?</b><br>The value is <code>0</code> if the previous block was <code>1</code>, and <code>%7</code> if the previous block was <code>6</code>.</li>
-  <li><b>Try it.</b> Copy <code>examples/llvm/sum_relu.c</code>, change <code>s = 0;</code> to <code>s = -s;</code>, and look at the <code>-O2</code> IR. What do you expect?<br>The body is again an add and one intrinsic call. This time the intrinsic is <code>@llvm.abs.i32</code>, the absolute value.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/llvm/sum_relu.c out/abs.c</code>. In the copy, change <code>s = 0;</code> to <code>s = -s;</code>. Then run <code>clang -O2 -S -emit-llvm out/abs.c -o -</code> (<code>-o -</code> prints the IR on the screen). What do you expect?<br>The body is again an add and one intrinsic call. This time the intrinsic is <code>@llvm.abs.i32</code>, the absolute value.</li>
 </ol>
 </details>
 
@@ -1123,7 +1123,7 @@ exit code: 1</code></pre></figure>
   <li><b>In <code>%r = arith.maxsi %s, %zero : i32</code>, what is the dialect, what is the operation, what are the operands?</b><br>Dialect <code>arith</code>, operation <code>maxsi</code>, operands <code>%s</code> and <code>%zero</code>.</li>
   <li><b>Is <code>func.func</code> part of the MLIR core?</b><br>No. It is an operation of the <code>func</code> dialect that holds a region. You could define a different kind of function in your own dialect.</li>
   <li><b>Why does <code>mlir-translate --mlir-to-llvmir</code> reject <code>scalars.mlir</code>?</b><br>It does not know the <code>arith</code> dialect. The file must be lowered to the <code>llvm</code> dialect first.</li>
-  <li><b>Try it.</b> In <code>examples/mlir/fold.mlir</code>, change <code>arith.muli %y, %five</code> to <code>arith.muli %y, %zero</code> and run <code>--canonicalize</code>. Predict the result before you run it.<br>The function body becomes a constant <code>0</code> and a <code>return</code> of it. A multiplication by zero is another rule of <code>arith.muli</code>.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/mlir/fold.mlir out/fold_zero.mlir</code>. In the copy, change <code>arith.muli %y, %five</code> to <code>arith.muli %y, %zero</code>. Then run <code>mlir-opt --canonicalize out/fold_zero.mlir</code>. Predict the result before you run it.<br>The function body becomes a constant <code>0</code> and a <code>return</code> of it. A multiplication by zero is another rule of <code>arith.muli</code>.</li>
 </ol>
 </details>
 
@@ -2064,7 +2064,7 @@ module {
   <li><b>A fold and a rewrite pattern both simplify IR. What can a fold not do?</b><br>Create new operations. A fold may only return a constant or a value that already exists.</li>
   <li><b>In the lowering pass, why is the nnsimple dialect marked illegal and not simply left out?</b><br>The mark is the goal of the conversion. With it, the driver knows that every nnsimple operation must be replaced, and it fails loudly if one is left.</li>
   <li><b>Which file would you open to add a new operation <code>nnsimple.sub</code>?</b><br><code>include/NNSimple/NNSimpleOps.td</code> for the declaration, and <code>lib/NNSimple/NNSimpleOps.cpp</code> for its verifier. This is the first exercise in the repository.</li>
-  <li><b>Try it.</b> In <code>examples/nnsimple/bad_add.mlir</code>, change <code>[8]</code> to <code>[4]</code> in both places and run the command of section 3.6 again. What happens?<br>The verifier has nothing to reject. The tool prints the function and the exit code is 0.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/nnsimple/bad_add.mlir out/good_add.mlir</code>. In the copy, change <code>[8]</code> to <code>[4]</code> in both places. Then run <code>out/nnsimple-build/bin/nnsimple-opt out/good_add.mlir; echo "exit code: $?"</code>. What happens?<br>The verifier has nothing to reject. The tool prints the function and the exit code is 0.</li>
 </ol>
 </details>
 

@@ -178,6 +178,6 @@
   <li><b>In <code>%r = arith.maxsi %s, %zero : i32</code>, what is the dialect, what is the operation, what are the operands?</b><br>Dialect <code>arith</code>, operation <code>maxsi</code>, operands <code>%s</code> and <code>%zero</code>.</li>
   <li><b>Is <code>func.func</code> part of the MLIR core?</b><br>No. It is an operation of the <code>func</code> dialect that holds a region. You could define a different kind of function in your own dialect.</li>
   <li><b>Why does <code>mlir-translate --mlir-to-llvmir</code> reject <code>scalars.mlir</code>?</b><br>It does not know the <code>arith</code> dialect. The file must be lowered to the <code>llvm</code> dialect first.</li>
-  <li><b>Try it.</b> In <code>examples/mlir/fold.mlir</code>, change <code>arith.muli %y, %five</code> to <code>arith.muli %y, %zero</code> and run <code>--canonicalize</code>. Predict the result before you run it.<br>The function body becomes a constant <code>0</code> and a <code>return</code> of it. A multiplication by zero is another rule of <code>arith.muli</code>.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/mlir/fold.mlir out/fold_zero.mlir</code>. In the copy, change <code>arith.muli %y, %five</code> to <code>arith.muli %y, %zero</code>. Then run <code>mlir-opt --canonicalize out/fold_zero.mlir</code>. Predict the result before you run it.<br>The function body becomes a constant <code>0</code> and a <code>return</code> of it. A multiplication by zero is another rule of <code>arith.muli</code>.</li>
 </ol>
 </details>

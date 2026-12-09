@@ -226,6 +226,6 @@
   <li><b>A fold and a rewrite pattern both simplify IR. What can a fold not do?</b><br>Create new operations. A fold may only return a constant or a value that already exists.</li>
   <li><b>In the lowering pass, why is the nnsimple dialect marked illegal and not simply left out?</b><br>The mark is the goal of the conversion. With it, the driver knows that every nnsimple operation must be replaced, and it fails loudly if one is left.</li>
   <li><b>Which file would you open to add a new operation <code>nnsimple.sub</code>?</b><br><code>include/NNSimple/NNSimpleOps.td</code> for the declaration, and <code>lib/NNSimple/NNSimpleOps.cpp</code> for its verifier. This is the first exercise in the repository.</li>
-  <li><b>Try it.</b> In <code>examples/nnsimple/bad_add.mlir</code>, change <code>[8]</code> to <code>[4]</code> in both places and run the command of section 3.6 again. What happens?<br>The verifier has nothing to reject. The tool prints the function and the exit code is 0.</li>
+  <li><b>Try it.</b> Make a copy: <code>cp examples/nnsimple/bad_add.mlir out/good_add.mlir</code>. In the copy, change <code>[8]</code> to <code>[4]</code> in both places. Then run <code>out/nnsimple-build/bin/nnsimple-opt out/good_add.mlir; echo "exit code: $?"</code>. What happens?<br>The verifier has nothing to reject. The tool prints the function and the exit code is 0.</li>
 </ol>
 </details>
