@@ -1847,7 +1847,9 @@ struct ReluReluElimination : public ::mlir::RewritePattern {
     ```
   }];
 }</code></pre></figure>
-<p>The first string is the command-line name. The second says what the pass works on: one function at a time. The C++ has two classes, the pattern and the pass that runs it:</p>
+<p>The first string is the command-line name. The second says what the pass works on: one function at a time.</p>
+<div class="box limit"><span class="tag">Take care</span><p>The next file has the same name, <code>NNSimplePasses.cpp</code>, but it is <b>not</b> generated from <code>NNSimplePasses.td</code>. It is written by hand. For a pass, the declaration gives only a label: the name, what the pass runs on, and the help text. From it, <code>mlir-tblgen --gen-pass-decls</code> generates one base class with fixed plumbing, in the file <code>NNSimplePasses.h.inc</code>. That class has nothing about add or relu in it. Everything that does the work is the hand-written code below.</p></div>
+<p>The hand-written C++ has two classes: the pattern, which holds the rule, and the pass, which runs the pattern on a function:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">lib/NNSimple/NNSimplePasses.cpp, lines 24-58</span></figcaption><pre><code data-lang="cpp">class NNSimpleFuseAddReluRewriter : public OpRewritePattern&lt;nnsimple::ReluOp&gt; {
 public:
   using OpRewritePattern&lt;nnsimple::ReluOp&gt;::OpRewritePattern;
@@ -1889,10 +1891,10 @@ public:
   <tr><td><code>getDefiningOp()</code>, <code>dyn_cast&lt;AddOp&gt;</code></td><td>Go from the relu's operand to the operation that produced it, and ask “is it an add?” <code>dyn_cast</code> is LLVM's checked downcast.</td></tr>
   <tr><td><code>FusedAddReluOp::create(…)</code></td><td>Build the new operation from the operands of the add. <code>create</code> is a generated function (section 3.4). This is the MLIR counterpart of the <code>IRBuilder</code> calls in section 1.7.</td></tr>
   <tr><td><code>replaceOp</code>, <code>eraseOp</code></td><td>Point the users of the relu at the new operation, and remove the old add.</td></tr>
-  <tr><td><code>impl::NNSimpleFuseAddReluBase</code></td><td>The base class of the pass. It is generated from the declaration above.</td></tr>
+  <tr><td><code>impl::NNSimpleFuseAddReluBase</code></td><td>The base class of the pass. It is the one piece here that is generated from the declaration above.</td></tr>
   <tr><td><code>applyPatternsGreedily</code></td><td>The MLIR driver: apply the patterns again and again until nothing changes.</td></tr>
 </table>
-<p>This is the start of the generated base class. The two strings of the declaration are in it: the command-line name and the summary.</p>
+<p>This is the generated part: the start of the base class, in <code>NNSimplePasses.h.inc</code>. The two strings of the declaration are in it: the command-line name and the summary.</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimplePasses.h.inc, lines 24-42</span></figcaption><pre><code data-lang="cpp">template &lt;typename DerivedT&gt;
 class NNSimpleFuseAddReluBase : public ::mlir::OperationPass&lt;::mlir::func::FuncOp&gt; {
 public:
