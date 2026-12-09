@@ -17,6 +17,17 @@
 <h3>2.2 Everything is an operation</h3>
 <p>Here is the function from Part 1 again, this time written in MLIR. It uses two dialects: <code>func</code> for the function and <code>arith</code> for the arithmetic.</p>
 {{file:examples/mlir/scalars.mlir}}
+<div class="box"><span class="tag">Do people write this text by hand?</span><p>Mostly not. As with LLVM IR, the text is a printout of a data structure in memory. In a real compiler, a frontend builds that structure with calls, as your program did in section 1.7, and the passes change it in memory. The text is for people: to look at a result, to write a test, to learn. You write it by hand only for small tests and experiments. The examples of this guide are written by hand, and so are the test files of the nnsimple repo, because that repo has no frontend that reads a model.</p></div>
+<p>The signs look strange at first, but there are only a few:</p>
+<table>
+  <tr><th>Sign</th><th>Means</th><th>Example</th></tr>
+  <tr><td><code>%</code></td><td>A value: an argument, or the result of an operation. The same as in LLVM IR.</td><td><code>%s</code></td></tr>
+  <tr><td><code>@</code></td><td>A name that is known in the whole file, such as a function. The same as in LLVM IR.</td><td><code>@sum_relu</code></td></tr>
+  <tr><td><code>dialect.name</code></td><td>An operation: the dialect, a dot, the name in the dialect</td><td><code>arith.addi</code></td></tr>
+  <tr><td><code>: type</code></td><td>At the end of a line: the types of the values on that line</td><td><code>: i32</code></td></tr>
+  <tr><td><code>^</code></td><td>A block (you see one in the second output below)</td><td><code>^bb0</code></td></tr>
+  <tr><td><code>!</code></td><td>A type that a dialect defines (Part 3)</td><td><code>!nnsimple.tensor&lt;…&gt;</code></td></tr>
+</table>
 <p><code>mlir-opt</code> with no pass named does three things: parse the file, check it, print it.</p>
 {{cmd:mlir-roundtrip}}
 {{out:mlir-roundtrip|lang=mlir}}
