@@ -1239,13 +1239,28 @@ NNSimpleOpsTypes.h.inc
 NNSimplePasses.h.inc
 3294</code></pre></figure>
 <p>Compare the last number with the line count of the <code>.td</code> files above. The generator wrote more than ten times as much C++ as there are declarations. The sections below show pieces of it next to the declaration that each piece came from.</p>
+<h4>The commands that made the generated C++</h4>
+<p>The <code>ninja</code> command did two different things, one after the other. First it ran the generator <code>mlir-tblgen</code>, once for each <code>.inc</code> file. Then it ran the C++ compiler on the hand-written files, which include the generated ones, and linked the tool.</p>
+<p>You can ask <code>ninja</code> for the generator commands that it ran. <code>ninja -t commands</code> prints all commands of the build. The <code>grep</code> keeps three pieces of each generator command, and <code>paste</code> puts them on one line: the option that says what to generate, the <code>.td</code> input, and the <code>.inc</code> output.</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">ninja -C out/nnsimple-build -t commands nnsimple-opt | grep -o -E 'mlir-tblgen -+gen-[a-z-]+|[A-Za-z]+\.td|-o [A-Za-z.]+\.inc' | paste - - -</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">mlir-tblgen -gen-enum-decls	NNSimpleOps.td	-o NNSimpleOpsEnums.h.inc
+mlir-tblgen -gen-enum-defs	NNSimpleOps.td	-o NNSimpleOpsEnums.cpp.inc
+mlir-tblgen -gen-rewriters	NNSimpleOps.td	-o NNSimpleCanonicalization.inc
+mlir-tblgen -gen-op-decls	NNSimpleOps.td	-o NNSimpleOps.h.inc
+mlir-tblgen -gen-op-defs	NNSimpleOps.td	-o NNSimpleOps.cpp.inc
+mlir-tblgen -gen-typedef-decls	NNSimpleOps.td	-o NNSimpleOpsTypes.h.inc
+mlir-tblgen -gen-typedef-defs	NNSimpleOps.td	-o NNSimpleOpsTypes.cpp.inc
+mlir-tblgen -gen-dialect-decls	NNSimpleOps.td	-o NNSimpleOpsDialect.h.inc
+mlir-tblgen -gen-dialect-defs	NNSimpleOps.td	-o NNSimpleOpsDialect.cpp.inc
+mlir-tblgen --gen-pass-decls	NNSimplePasses.td	-o NNSimplePasses.h.inc</code></pre></figure>
+<p>Ten commands made the ten files. The sections below name the command when they show a piece of a generated file.</p>
 <h4>Run the generator by hand</h4>
-<p>The build ran <code>mlir-tblgen</code> for you. The generator has two kinds of input:</p>
+<p>The full commands are longer than the list above, because the generator has two kinds of input:</p>
 <ul>
   <li>The <code>.td</code> files of nnsimple. They are in the repository.</li>
   <li>The <code>.td</code> files of MLIR itself, which the nnsimple files include (for example <code>mlir/IR/OpBase.td</code>). They say what the words <code>Op</code>, <code>Dialect</code>, <code>Pure</code> and <code>Pat</code> mean. They are not part of nnsimple. They come with MLIR, in the same way as a C++ project includes <code>&lt;vector&gt;</code> and does not hold a copy of it. On this machine they are under <code>/usr/lib/llvm-22/include</code>.</li>
 </ul>
-<p>You can run the generator yourself for one file. <code>-gen-op-decls</code> chooses what to generate: the declarations of the operation classes. Each <code>-I</code> names a folder to search for included files.</p>
+<p>You can run the generator yourself for one file. This is the fourth command of the list above, in full. <code>-gen-op-decls</code> chooses what to generate: the declarations of the operation classes. Each <code>-I</code> names a folder to search for included files.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-tblgen -gen-op-decls -I /usr/lib/llvm-22/include -I ../nnsimple-exercises/include ../nnsimple-exercises/include/NNSimple/NNSimpleOps.td -o out/NNSimpleOps.h.inc</span>
 <span class="prompt">$ </span><span class="line">cmp out/NNSimpleOps.h.inc out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc &amp;&amp; echo "same as the file that the build made"</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">same as the file that the build made</code></pre></figure>
@@ -1311,7 +1326,7 @@ NNSimplePasses.h.inc
   <tr><td><code>assemblyFormat</code></td><td>The text syntax. From this one line the generator writes the parser and the printer.</td></tr>
 </table>
 <p>In the IR the type is written <code>!nnsimple.tensor&lt;f32, [4, 4], NHWC&gt;</code>. The <code>!</code> marks a type that a dialect defines.</p>
-<p>This is the class that the generator wrote for it. There is one getter for each parameter, a <code>get</code> function that makes the type, and the <code>parse</code> and <code>print</code> functions that come from the <code>assemblyFormat</code> line:</p>
+<p>This is the class that the generator wrote for it, in the file <code>NNSimpleOpsTypes.h.inc</code>. The command <code>mlir-tblgen -gen-typedef-decls</code> made that file (section 3.1). There is one getter for each parameter, a <code>get</code> function that makes the type, and the <code>parse</code> and <code>print</code> functions that come from the <code>assemblyFormat</code> line:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOpsTypes.h.inc, lines 37-52</span></figcaption><pre><code data-lang="cpp">class TensorType : public ::mlir::Type::TypeBase&lt;TensorType, ::mlir::Type, detail::TensorTypeStorage&gt; {
 public:
   using Base::Base;
@@ -1361,6 +1376,7 @@ public:
 #include "NNSimple/NNSimpleOps.h.inc"</code></pre></figure>
 <div class="box"><span class="tag">Think of it as</span><p><code>protoc</code> for compilers. You declare the shape of the data. The build generates the class, the accessors, the parser and the printer. You write only the logic.</p></div>
 <h4>The C++ that the generator wrote</h4>
+<p>The class is in the file <code>NNSimpleOps.h.inc</code>. The command <code>mlir-tblgen -gen-op-decls</code> made that file. It is the command that you ran by hand in section 3.1.</p>
 <p>The generated class <code>AddOp</code> is 90 lines long. Here are four pieces of it. First the start. The first line is long: scroll it to the right.</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc, lines 145-162</span></figcaption><pre><code data-lang="cpp">class AddOp : public ::mlir::Op&lt;AddOp, ::mlir::OpTrait::ZeroRegions, ::mlir::OpTrait::OneResult, ::mlir::OpTrait::OneTypedResult&lt;::mlir::nnsimple::TensorType&gt;::Impl, ::mlir::OpTrait::ZeroSuccessors, ::mlir::OpTrait::NOperands&lt;2&gt;::Impl, ::mlir::OpTrait::OpInvariants, ::mlir::ConditionallySpeculatable::Trait, ::mlir::OpTrait::AlwaysSpeculatableImplTrait, ::mlir::MemoryEffectOpInterface::Trait, ::mlir::OpTrait::IsCommutative&gt; {
 public:
@@ -1499,7 +1515,7 @@ public:
   <tr><td><code>assemblyFormat</code></td><td><code>parse</code> and <code>print</code>.</td></tr>
   <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td><code>verify()</code>, <code>getCanonicalizationPatterns(…)</code>, <code>fold(…)</code>. They are declared here and have no body in the generated source. Those bodies are the hand-written code of sections 3.6 to 3.8.</td></tr>
 </table>
-<p>The bodies of the other functions are in the generated source file. This is <code>create</code>. The hand-written pass of section 3.9 calls the same function of another operation, <code>FusedAddReluOp::create(…)</code>:</p>
+<p>The bodies of the other functions are in the generated source file, <code>NNSimpleOps.cpp.inc</code>. The command <code>mlir-tblgen -gen-op-defs</code> made it. This is <code>create</code>. The hand-written pass of section 3.9 calls the same function of another operation, <code>FusedAddReluOp::create(…)</code>:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOps.cpp.inc, lines 114-120</span></figcaption><pre><code data-lang="cpp">AddOp AddOp::create(::mlir::OpBuilder &amp;builder, ::mlir::Location location, ::mlir::Type result, ::mlir::Value lhs, ::mlir::Value rhs) {
   ::mlir::OperationState __state__(location, getOperationName());
   build(builder, __state__, std::forward&lt;decltype(result)&gt;(result), std::forward&lt;decltype(lhs)&gt;(lhs), std::forward&lt;decltype(rhs)&gt;(rhs));
@@ -1552,15 +1568,30 @@ public:
   return ::mlir::failure();
 }</code></pre></figure>
 
-<h3>3.5 The IR text you get</h3>
-<p>With the dialect, the type and the operations declared, this is valid input for the tool:</p>
+<h3>3.5 The IR text that the tool reads and prints</h3>
+<div class="box limit"><span class="tag">Take care</span><p>The C++ of sections 3.2 to 3.4 is not turned into IR. The C++ is the <b>program</b>. The IR text is the <b>data</b> that this program reads and writes. Part 1 was the same: <code>clang</code> is a program, and a <code>.ll</code> file is its data.</p></div>
+<p>This is the whole chain, from the declarations to this section:</p>
+<ol>
+  <li>You write the <code>.td</code> declarations (sections 3.2 to 3.4).</li>
+  <li><code>mlir-tblgen</code> turns them into C++, in the <code>.inc</code> files.</li>
+  <li>The C++ compiler compiles the generated C++ together with the hand-written C++ into the library, and links the tool <code>nnsimple-opt</code>. The <code>ninja</code> command of section 3.1 did steps 2 and 3.</li>
+  <li>You give the tool a <code>.mlir</code> text file. For each <code>nnsimple.add</code> in the text, the tool calls the generated <code>AddOp::parse</code>, which makes the operation in memory. Then the tool runs the checks. To write the result, it calls the generated <code>AddOp::print</code>.</li>
+</ol>
+<p>So the generated C++ does not make the IR. It is what lets the tool understand IR text that has nnsimple operations and types in it. The plain <code>mlir-opt</code> does not have this C++, and it rejects such a file at the first nnsimple type:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt ../nnsimple-exercises/test/NNSimple/nnsimple-fuse-test.mlir; echo "exit code: $?"</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">../nnsimple-exercises/test/NNSimple/nnsimple-fuse-test.mlir:5:39: error: `!"nnsimple"&lt;"tensor&lt;f64, [1, 128], NCHW&gt;"&gt;` type created with unregistered dialect. If this is intended, please call allowUnregisteredDialects() on the MLIRContext, or use -allow-unregistered-dialect with the MLIR opt tool used
+func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; {
+                                      ^
+exit code: 1</code></pre></figure>
+<p>Scroll the first line to the right. The error is “type created with unregistered dialect”: this tool does not know what <code>!nnsimple.tensor</code> is.</p>
+<p>That file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">test/NNSimple/nnsimple-fuse-test.mlir, lines 5-9</span></figcaption><pre><code data-lang="mlir">func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; {
     %0 = nnsimple.add %arg0, %arg1 : (!nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
     %1 = nnsimple.relu %0 : !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
     return %1 : !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
 }</code></pre></figure>
 <p>Read it with what you know from Part 2. <code>func.func</code> and <code>return</code> come from the <code>func</code> dialect. <code>nnsimple.add</code> and <code>nnsimple.relu</code> come from this dialect, in the syntax that their <code>assemblyFormat</code> lines declare. <code>%0</code> is the result of the add and the operand of the relu. Every value has the dialect's own tensor type: 64-bit floats, shape 1 by 128, layout NCHW.</p>
-<p>Give the file to the tool with no pass. It parses the text, checks it, and prints it:</p>
+<p>Give the same file to <code>nnsimple-opt</code>, with no pass. It parses the text, checks it, and prints it:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt ../nnsimple-exercises/test/NNSimple/nnsimple-fuse-test.mlir</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="mlir">module {
   func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; {

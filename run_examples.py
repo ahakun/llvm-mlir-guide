@@ -150,6 +150,10 @@ STEPS = [
         f"ls {B}/include/NNSimple/ | grep 'inc$'",
         f"cat {B}/include/NNSimple/*.inc | wc -l",
     ]),
+    ("nn-tblgen-list", [
+        f"ninja -C {B} -t commands nnsimple-opt "
+        "| grep -o -E 'mlir-tblgen -+gen-[a-z-]+|[A-Za-z]+\\.td|-o [A-Za-z.]+\\.inc' | paste - - -",
+    ]),
     ("tblgen-by-hand", [
         f"mlir-tblgen -gen-op-decls -I /usr/lib/llvm-22/include -I {R}/include "
         f"{R}/include/NNSimple/NNSimpleOps.td -o out/NNSimpleOps.h.inc",
@@ -157,6 +161,9 @@ STEPS = [
     ]),
     ("nn-passes", [
         f"{N} --help | grep -E '^ +--nnsimple'",
+    ]),
+    ("nn-without-dialect", [
+        f"mlir-opt {T}/nnsimple-fuse-test.mlir; echo \"exit code: $?\"",
     ]),
     ("nn-roundtrip", [
         f"{N} {T}/nnsimple-fuse-test.mlir",
