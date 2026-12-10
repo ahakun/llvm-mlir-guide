@@ -2778,6 +2778,7 @@ int main(void) {
   free(r.allocated);
   return 0;
 }</code></pre></figure>
+      <p>The first command makes the object file <code>out/kernel.o</code> from the level 8 file. The second command compiles <code>run_kernel.c</code>, which holds <code>main</code>, and links it with <code>out/kernel.o</code> into one program, <code>out/run_kernel</code>. The third command runs that program.</p>
       <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">llc -filetype=obj out/kernel.8_O2.ll -o out/kernel.o</span>
 <span class="prompt">$ </span><span class="line">clang examples/mlir/run_kernel.c out/kernel.o -o out/run_kernel</span>
 <span class="prompt">$ </span><span class="line">./out/run_kernel</span></pre></div>

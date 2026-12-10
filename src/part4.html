@@ -115,6 +115,7 @@
       <h4>Level 10 — run it</h4>
       <p>A small C program calls the compiled function. It must pass each buffer the way level 6 expects it: as the five fields of the record, one after the other.</p>
       {{file:examples/mlir/run_kernel.c}}
+      <p>The first command makes the object file <code>out/kernel.o</code> from the level 8 file. The second command compiles <code>run_kernel.c</code>, which holds <code>main</code>, and links it with <code>out/kernel.o</code> into one program, <code>out/run_kernel</code>. The third command runs that program.</p>
       {{cmd:ladder-run}}
       {{out:ladder-run}}
       <p>The sums are 3, −3 and 2. Relu turns the −3 into 0 and leaves the other two as they are.</p>
