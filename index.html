@@ -390,7 +390,7 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 </details>
 
 <h3>1.2 The optimizer at work</h3>
-<p>The same function from the <code>-O2</code> file:</p>
+<p id="clang-ir-o2">The same function from the <code>-O2</code> file:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O2.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 noundef %1) local_unnamed_addr #0 {
   %3 = add nsw i32 %1, %0                           ; a + b
   %4 = tail call i32 @llvm.smax.i32(i32 %3, i32 0)  ; max(a + b, 0)
@@ -652,7 +652,8 @@ entry:                                  ; first block; the program named it
   %r = select i1 %isneg, i32 0, i32 %s  ; 0 if %isneg is 1, s if not
   ret i32 %r                            ; return it
 }</code></pre></figure>
-<p>It is the same kind of text that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
+<p>It is the same language that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. The lines are near to the <a href="#clang-ir-o2"><code>-O2</code> result of section 1.2</a>: one block, with no stack slots and no branch. Your program writes the clamp as <code>icmp</code> and <code>select</code>, and the optimizer turns that pair into the <code>llvm.smax</code> call.</p>
+<p>Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">ldd out/build_ir | awk '/libLLVM/ {print $1}'</span>
 <span class="prompt">$ </span><span class="line">ldd $(which clang) | awk '/libLLVM/ {print $1}'</span>
 <span class="prompt">$ </span><span class="line">ldd $(which opt) | awk '/libLLVM/ {print $1}'</span></pre></div>

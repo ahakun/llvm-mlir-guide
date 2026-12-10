@@ -65,7 +65,7 @@
 </details>
 
 <h3>1.2 The optimizer at work</h3>
-<p>The same function from the <code>-O2</code> file:</p>
+<p id="clang-ir-o2">The same function from the <code>-O2</code> file:</p>
 {{file:out/sum_relu.O2.ll|fn=sum_relu
 |note2=a + b
 |note3=max(a + b, 0)
@@ -238,7 +238,8 @@
 |note8=0 if %isneg is 1, s if not
 |note9=return it
 }}
-<p>It is the same kind of text that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
+<p>It is the same language that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. The lines are near to the <a href="#clang-ir-o2"><code>-O2</code> result of section 1.2</a>: one block, with no stack slots and no branch. Your program writes the clamp as <code>icmp</code> and <code>select</code>, and the optimizer turns that pair into the <code>llvm.smax</code> call.</p>
+<p>Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
 {{cmd:irbuilder-ldd}}
 {{out:irbuilder-ldd}}
 <p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
