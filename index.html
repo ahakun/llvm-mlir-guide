@@ -2097,7 +2097,7 @@ module {
 }</code></pre></figure>
 <p>No nnsimple is left. The types are the built-in <code>tensor&lt;4x4xf32&gt;</code>, without a layout. The add became <code>tensor.empty</code> and <code>linalg.add</code>. The relu of the second function became a <code>linalg.generic</code> with a small body: a constant zero and <code>arith.maximumf</code>. <code>#map</code> is a name for the rule “position (d0, d1) of the loop is position (d0, d1) of the tensor”.</p>
 
-<h3>3.11 The tool: 18 lines of main</h3>
+<h3>3.11 nnsimple-opt: 18 lines of main</h3>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">nnsimple-opt/nnsimple-opt.cpp, lines 22-39</span></figcaption><pre><code data-lang="cpp">int main(int argc, char **argv) {
   mlir::registerAllPasses();
   mlir::nnsimple::registerPasses();
