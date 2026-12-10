@@ -298,7 +298,7 @@ Ubuntu LLVM version 22.1.8
   <tr><td><code>-S -emit-llvm</code></td><td>LLVM IR as text (<code>.ll</code>). This is what you did.</td></tr>
   <tr><td><code>-c -emit-llvm</code></td><td>LLVM IR in binary form (<code>.bc</code>, section 1.6).</td></tr>
 </table>
-<p>This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
+<p id="clang-ir">This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O0.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
   %3 = alloca i32, align 4         ; room for a on the stack (4-byte aligned)
   %4 = alloca i32, align 4         ; room for b
@@ -652,7 +652,7 @@ entry:                                  ; first block; the program named it
   %r = select i1 %isneg, i32 0, i32 %s  ; 0 if %isneg is 1, s if not
   ret i32 %r                            ; return it
 }</code></pre></figure>
-<p>It is the same kind of text that <code>clang</code> wrote in section 1.1, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
+<p>It is the same kind of text that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">ldd out/build_ir | awk '/libLLVM/ {print $1}'</span>
 <span class="prompt">$ </span><span class="line">ldd $(which clang) | awk '/libLLVM/ {print $1}'</span>
 <span class="prompt">$ </span><span class="line">ldd $(which opt) | awk '/libLLVM/ {print $1}'</span></pre></div>

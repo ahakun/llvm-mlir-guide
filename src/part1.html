@@ -16,7 +16,7 @@
   <tr><td><code>-S -emit-llvm</code></td><td>LLVM IR as text (<code>.ll</code>). This is what you did.</td></tr>
   <tr><td><code>-c -emit-llvm</code></td><td>LLVM IR in binary form (<code>.bc</code>, section 1.6).</td></tr>
 </table>
-<p>This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
+<p id="clang-ir">This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
 {{file:out/sum_relu.O0.ll|fn=sum_relu
 |note2=room for a on the stack (4-byte aligned)
 |note3=room for b
@@ -238,7 +238,7 @@
 |note8=0 if %isneg is 1, s if not
 |note9=return it
 }}
-<p>It is the same kind of text that <code>clang</code> wrote in section 1.1, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
+<p>It is the same kind of text that <code>clang</code> wrote in <a href="#clang-ir">section 1.1</a>, but your program made it, and no C file was read. Your program and the tools load the same LLVM library. <code>ldd</code> lists the libraries that a program loads:</p>
 {{cmd:irbuilder-ldd}}
 {{out:irbuilder-ldd}}
 <p>This IR names no target. So one <code>llc</code> can send it to three CPU families:</p>
