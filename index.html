@@ -2118,6 +2118,15 @@ module {
 }</code></pre></figure>
 <p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
 <div class="box key"><span class="tag">Library and framework</span><p>In section 1.7 your <code>main()</code> called LLVM step by step. Here <code>main()</code> registers things and gives up control. The same holds for <code>verify</code>, <code>fold</code> and <code>matchAndRewrite</code>: you never call them. MLIR does.</p></div>
+<h4>How MLIR finds your code, and what runs it</h4>
+<table class="wrapfirst">
+  <tr><th>What you write</th><th>How MLIR gets to know it</th><th>What runs it</th></tr>
+  <tr><td>The dialect</td><td><code>registry.insert&lt;…&gt;</code> in <code>main()</code>. The dialect then registers its operations and types in <code>initialize()</code> (section 3.2).</td><td>The parser and the printer, for each nnsimple operation and type</td></tr>
+  <tr><td><code>verify()</code> and <code>fold()</code> of an operation</td><td>Automatic. When the operation is registered, MLIR finds these functions in its class by their names.</td><td><code>verify()</code>: the verifier, after parsing and after each pass.<br><code>fold()</code>: the <code>-canonicalize</code> pass, on each operation</td></tr>
+  <tr><td>A rewrite pattern</td><td>You list it in <code>getCanonicalizationPatterns</code> of its operation (section 3.8).</td><td>The <code>-canonicalize</code> pass, on the kind of operation that the pattern names, such as <code>OpRewritePattern&lt;AddOp&gt;</code></td></tr>
+  <tr><td>A pass</td><td><code>registerPasses()</code> in <code>main()</code> gives it its name on the command line.</td><td>Nothing, until the command line or a pipeline names it</td></tr>
+</table>
+<p>So a fold and a pattern need no pass of their own. They run inside <code>-canonicalize</code>, which ships with MLIR. A pass of your own runs only when you ask for it.</p>
 
 <h3>3.12 The test for the lowering</h3>
 <p>The test file of section 3.10 starts with a <code>RUN</code> line and the expected output of its first function:</p>
