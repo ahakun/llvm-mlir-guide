@@ -190,10 +190,10 @@
 {{repo:lib/NNSimple/NNSimpleDialect.cpp:30-36|expect=materializeConstant}}
 <p>See it work. The first function of this test file in the repository adds the constants 1.0 and 2.0:</p>
 {{repo:test/NNSimple/add-canonicalize.mlir:7-12|expect=func.func @fold_add_constants}}
-<p>Run the standard <code>-canonicalize</code> pass over the whole file. It has three functions:</p>
+<p>Run the standard <code>-canonicalize</code> pass over the file. The file has two more functions, which are for section 3.8. So this is only the part of the output for the first function:</p>
 {{cmd:nn-canon}}
-{{out:nn-canon|lang=mlir}}
-<p>In the first function, the two constants and the add became one constant <code>3.0</code>. This is the nnsimple version of what <code>arith.addi</code> did with <code>2 + 3</code> in section 2.4. The pass is the same. Only the rule is new.</p>
+{{out:nn-canon|lang=mlir|lines=2-5|expect=func.func @fold_add_constants|cap=output, the first function only}}
+<p>The two constants and the add became one constant <code>3.0</code>. This is the nnsimple version of what <code>arith.addi</code> did with <code>2 + 3</code> in section 2.4. The pass is the same. Only the rule is new.</p>
 
 <h3>3.8 Rewrite patterns: match some IR, replace it</h3>
 <p>A <b>rewrite pattern</b> is a rule with two halves: what to look for, and what to put in its place. MLIR lets you write one in C++ or declare one in TableGen.</p>
@@ -201,9 +201,12 @@
 <p><code>x + 0</code> becomes <code>x</code>:</p>
 {{repo:lib/NNSimple/NNSimpleOps.cpp:71-98|expect=Canonicalization: x + 0}}
 <p>The engine offers every <code>nnsimple.add</code> to <code>matchAndRewrite</code>. The function returns <code>failure()</code> when the rule does not apply. When it does apply, the function makes the change through the <code>rewriter</code> and returns <code>success()</code>. The last function in the block hands the pattern to the canonicalizer.</p>
-<p>You saw it work already. These are the second and third function of the test file of section 3.7. One adds zero on the right, the other on the left:</p>
+<p>See it work. These are the second and third function of the test file of section 3.7. One adds zero on the right, the other on the left:</p>
 {{repo:test/NNSimple/add-canonicalize.mlir:18-32|expect=func.func @canonicalize_add_zero}}
-<p>In the output of section 3.7, both functions only return their argument. The pattern checks the right operand only. The comment in its code says why that is enough: the add is <code>Commutative</code>, so the canonicalizer first moves a constant to the right.</p>
+<p>The command is the same as in section 3.7. This is the part of its output for these two functions:</p>
+{{cmd:nn-canon}}
+{{out:nn-canon|lang=mlir|lines=6-11|expect=func.func @canonicalize_add_zero|cap=output, the second and third function only}}
+<p>Both functions now only return their argument. The fold of section 3.7 did not do this, because an argument is not a constant. The pattern did it, in the same run of the pass. The pattern checks the right operand only. The comment in its code says why that is enough: the add is <code>Commutative</code>, so the canonicalizer first moves a constant to the right.</p>
 <h4>Declared in TableGen</h4>
 <p><code>relu(relu(x))</code> becomes <code>relu(x)</code>. Inside <code>Pat&lt;…&gt;</code>, the first tree is the shape to find and the second is the replacement:</p>
 {{repo:include/NNSimple/NNSimpleOps.td:98-101|expect=Relu(Relu(x))}}

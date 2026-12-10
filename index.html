@@ -1715,21 +1715,13 @@ OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
     %2 = nnsimple.add %0, %1 : (!nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;, !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
     return %2 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
 }</code></pre></figure>
-<p>Run the standard <code>-canonicalize</code> pass over the whole file. It has three functions:</p>
+<p>Run the standard <code>-canonicalize</code> pass over the file. The file has two more functions, which are for section 3.8. So this is only the part of the output for the first function:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -canonicalize ../nnsimple-exercises/test/NNSimple/add-canonicalize.mlir</span></pre></div>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="mlir">module {
-  func.func @fold_add_constants() -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output, the first function only</span></figcaption><pre><code data-lang="mlir">  func.func @fold_add_constants() -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
     %0 = nnsimple.const dense&lt;3.000000e+00&gt; : tensor&lt;2x2xf32&gt; : &lt;f32, [2, 2], NCHW&gt;
     return %0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
-  }
-  func.func @canonicalize_add_zero(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
-    return %arg0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
-  }
-  func.func @canonicalize_zero_add(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
-    return %arg0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
-  }
-}</code></pre></figure>
-<p>In the first function, the two constants and the add became one constant <code>3.0</code>. This is the nnsimple version of what <code>arith.addi</code> did with <code>2 + 3</code> in section 2.4. The pass is the same. Only the rule is new.</p>
+  }</code></pre></figure>
+<p>The two constants and the add became one constant <code>3.0</code>. This is the nnsimple version of what <code>arith.addi</code> did with <code>2 + 3</code> in section 2.4. The pass is the same. Only the rule is new.</p>
 
 <h3>3.8 Rewrite patterns: match some IR, replace it</h3>
 <p>A <b>rewrite pattern</b> is a rule with two halves: what to look for, and what to put in its place. MLIR lets you write one in C++ or declare one in TableGen.</p>
@@ -1764,7 +1756,7 @@ void AddOp::getCanonicalizationPatterns(RewritePatternSet &amp;results,
   results.add&lt;AddZeroElimination&gt;(context);
 }</code></pre></figure>
 <p>The engine offers every <code>nnsimple.add</code> to <code>matchAndRewrite</code>. The function returns <code>failure()</code> when the rule does not apply. When it does apply, the function makes the change through the <code>rewriter</code> and returns <code>success()</code>. The last function in the block hands the pattern to the canonicalizer.</p>
-<p>You saw it work already. These are the second and third function of the test file of section 3.7. One adds zero on the right, the other on the left:</p>
+<p>See it work. These are the second and third function of the test file of section 3.7. One adds zero on the right, the other on the left:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">test/NNSimple/add-canonicalize.mlir, lines 18-32</span></figcaption><pre><code data-lang="mlir">func.func @canonicalize_add_zero(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
     %zero = nnsimple.const dense&lt;0.0&gt; : tensor&lt;2x2xf32&gt; : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
     %0 = nnsimple.add %arg0, %zero : (!nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;, !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
@@ -1780,7 +1772,15 @@ func.func @canonicalize_zero_add(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt
     %0 = nnsimple.add %zero, %arg0 : (!nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;, !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
     return %0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
 }</code></pre></figure>
-<p>In the output of section 3.7, both functions only return their argument. The pattern checks the right operand only. The comment in its code says why that is enough: the add is <code>Commutative</code>, so the canonicalizer first moves a constant to the right.</p>
+<p>The command is the same as in section 3.7. This is the part of its output for these two functions:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -canonicalize ../nnsimple-exercises/test/NNSimple/add-canonicalize.mlir</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output, the second and third function only</span></figcaption><pre><code data-lang="mlir">  func.func @canonicalize_add_zero(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
+    return %arg0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
+  }
+  func.func @canonicalize_zero_add(%arg0: !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt; {
+    return %arg0 : !nnsimple.tensor&lt;f32, [2, 2], NCHW&gt;
+  }</code></pre></figure>
+<p>Both functions now only return their argument. The fold of section 3.7 did not do this, because an argument is not a constant. The pattern did it, in the same run of the pass. The pattern checks the right operand only. The comment in its code says why that is enough: the add is <code>Commutative</code>, so the canonicalizer first moves a constant to the right.</p>
 <h4>Declared in TableGen</h4>
 <p><code>relu(relu(x))</code> becomes <code>relu(x)</code>. Inside <code>Pat&lt;…&gt;</code>, the first tree is the shape to find and the second is the replacement:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">include/NNSimple/NNSimpleOps.td, lines 98-101</span></figcaption><pre><code data-lang="tablegen">// Relu(Relu(x)) -&gt; Relu(x)
