@@ -2117,7 +2117,7 @@ module {
       mlir::MlirOptMain(argc, argv, "NNSimple optimizer driver\n", registry));
 }</code></pre></figure>
 <p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
-<div class="box key"><span class="tag">Library and framework</span><p>In section 1.7 your <code>main()</code> called LLVM step by step. Here <code>main()</code> registers things and gives up control. The same holds for <code>verify</code>, <code>fold</code> and <code>matchAndRewrite</code>: you never call them. MLIR does.</p></div>
+<div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
 <h4>How MLIR finds your code, and what runs it</h4>
 <table class="wrapfirst">
   <tr><th>What you write</th><th>How MLIR gets to know it</th><th>What runs it</th></tr>
