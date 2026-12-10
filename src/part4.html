@@ -56,6 +56,7 @@
       <h4>Level 3 — linalg on buffers</h4>
       {{file:out/kernel.3_buffers.mlir}}
       <p>This step is called <b>bufferization</b>. Every <code>tensor</code> became a <code>memref</code>, a buffer in memory. The function now takes two buffers and returns one, and <code>memref.alloc</code> reserves that result buffer. The computation is unchanged.</p>
+      <p>How does the result <code>%1</code> get into <code>%alloc</code>? There is no store line. <code>outs(%alloc …)</code> names the buffer for the results, and <code>linalg.yield %1</code> means “<code>%1</code> is the value for this position of the output”. So <code>linalg.generic</code> itself puts each <code>%1</code> into <code>%alloc</code>. At level 4 this becomes a line of its own, <code>memref.store</code>.</p>
       <p>The pass decided where the result lives. That decision could not be made at level 1 or 2, because values there have no location.</p>
       <p><b>Step down:</b></p>
       {{cmd:ladder-loops}}
