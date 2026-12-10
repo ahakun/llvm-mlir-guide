@@ -1,25 +1,27 @@
 <h2 id="part5">Part 5 — Wrap-up</h2>
 
 <h3>What the developer writes, and what is generated</h3>
-<p>This guide showed three kinds of files. A developer writes the first kind. The build of the dialect generates the second kind, which is C++. The tools print the third kind, which is IR. Section 3.13 gave the short answer. The tables below give the answer for each file.</p>
-
-<h4>1. Files that the developer of the dialect writes</h4>
-<p>All of these are in the repository. No tool makes or changes a line of them.</p>
-<table class="wrapfirst">
-  <tr><th>File</th><th>What the developer writes in it</th><th>Section</th></tr>
-  <tr><td><code>include/NNSimple/</code><br><code>NNSimpleDialect.td</code><br><code>NNSimpleTypes.td</code><br><code>NNSimpleOps.td</code><br><code>NNSimplePasses.td</code></td><td>Declarations only, no logic: the dialect, the types and the layout names, the five operations, the rule <code>ReluReluElimination</code>, and the name and the summary of the two passes.</td><td>3.2 to 3.4, 3.8, 3.9</td></tr>
-  <tr><td><code>include/NNSimple/*.h</code> (four files)</td><td>Almost nothing. Each file is 17 to 29 lines, and its content is <code>#include</code> lines that bring in the generated declarations.</td><td>3.1</td></tr>
-  <tr><td><code>lib/NNSimple/<wbr>NNSimpleOps.cpp</code></td><td>The functions <code>verify</code> and <code>fold</code> of add and const. The pattern <code>AddZeroElimination</code> (<code>x + 0</code>). The two functions <code>getCanonicalizationPatterns</code>, which give the patterns to MLIR.</td><td>3.6 to 3.8</td></tr>
-  <tr><td><code>lib/NNSimple/<wbr>NNSimplePasses.cpp</code></td><td>The pattern <code>NNSimpleFuseAddReluRewriter</code>, the pass class <code>NNSimpleFuseAddRelu</code> that runs it, and the registration of <code>-nnsimple-pipeline</code>.</td><td>3.9</td></tr>
-  <tr><td><code>lib/NNSimple/<wbr>NNSimpleLinalgLowering.cpp</code></td><td>The type converter, five conversion patterns (one for each operation), and the pass class <code>NNSimpleLowerToLinalg</code>.</td><td>3.10</td></tr>
-  <tr><td><code>lib/NNSimple/<wbr>NNSimpleDialect.cpp</code><br><code>lib/NNSimple/<wbr>NNSimpleTypes.cpp</code></td><td>Two short functions, <code>initialize()</code> and <code>registerTypes()</code>. They add the operations and the types to the dialect. The lists of operations and types come from generated files.</td><td>3.2, 3.3</td></tr>
-  <tr><td><code>nnsimple-opt/<wbr>nnsimple-opt.cpp</code></td><td><code>main()</code>.</td><td>3.11</td></tr>
-  <tr><td>The <code>CMakeLists.txt</code> files</td><td>What to generate, what to compile and what to link.</td><td>3.1</td></tr>
-  <tr><td><code>test/NNSimple/*.mlir</code></td><td>IR text as the input of a test, with the <code>RUN</code> line and the <code>CHECK</code> lines.</td><td>3.12</td></tr>
+<p>This is the order of the work, from the first file of the dialect to the program that runs. In each step, a person writes files or a tool makes files. Section 3.13 gave the short answer. The steps below give the answer for each file.</p>
+<table>
+  <tr><th>Step</th><th>Who</th><th>What</th><th>Result</th></tr>
+  <tr><td>1</td><td>The developer</td><td>Writes the declarations</td><td>Four <code>.td</code> files</td></tr>
+  <tr><td>2</td><td>The generator, <code>mlir-tblgen</code></td><td>Makes C++ from the declarations</td><td>Ten <code>.inc</code> files</td></tr>
+  <tr><td>3</td><td>The developer</td><td>Writes the C++ that the generator left open</td><td>The <code>.h</code> files and three <code>.cpp</code> files</td></tr>
+  <tr><td>4</td><td>The developer</td><td>Writes the passes</td><td>Two <code>.cpp</code> files</td></tr>
+  <tr><td>5</td><td>The developer</td><td>Writes <code>main()</code> and the build files</td><td><code>nnsimple-opt.cpp</code>, <code>CMakeLists.txt</code></td></tr>
+  <tr><td>6</td><td>The C++ compiler</td><td>Compiles the hand-written C++ and the generated C++ together</td><td>The library and the tool <code>nnsimple-opt</code></td></tr>
+  <tr><td>7</td><td>The developer</td><td>Writes IR by hand</td><td>The tests and the first input file</td></tr>
+  <tr><td>8</td><td>The tools</td><td>Print each lower level</td><td>All the other IR files</td></tr>
+  <tr><td>9</td><td>A person, then the tools</td><td>Write and build the C program that calls the result</td><td>The program that runs</td></tr>
 </table>
+<p>Steps 2 and 6 are the two halves of one build command (section 3.1). They are separate here because the developer writes the C++ of steps 3 to 5 for the classes that step 2 makes.</p>
 
-<h4>2. Files that the build generates</h4>
-<p>The generator <code>mlir-tblgen</code> reads the <code>.td</code> files and writes ten <code>.inc</code> files of C++. They are in the build folder, <code>out/nnsimple-build/include/NNSimple/</code>, and not in the repository. Nobody edits them, because the next build writes them again. The first nine come from <code>NNSimpleOps.td</code>, which includes the dialect and the type declarations. The last one comes from <code>NNSimplePasses.td</code>.</p>
+<h4>Step 1. The developer writes the declarations</h4>
+<p>These are the four <code>.td</code> files in <code>include/NNSimple/</code>: <code>NNSimpleDialect.td</code>, <code>NNSimpleTypes.td</code>, <code>NNSimpleOps.td</code> and <code>NNSimplePasses.td</code>. They hold declarations only, no logic: the dialect, the types and the layout names, the five operations, the rule <code>ReluReluElimination</code>, and the name and the summary of the two passes (sections 3.2 to 3.4, 3.8 and 3.9).</p>
+<p>A declaration can also be a promise. The declaration of add has the lines <code>hasVerifier</code>, <code>hasFolder</code> and <code>hasCanonicalizer</code>. Each line says that the developer will write that function in C++. That is step 3.</p>
+
+<h4>Step 2. The generator makes C++ from the declarations</h4>
+<p>The generator <code>mlir-tblgen</code> reads the <code>.td</code> files and writes ten <code>.inc</code> files of C++. The build runs it first, before the C++ compiler. The files go into the build folder, <code>out/nnsimple-build/include/NNSimple/</code>, and not into the repository. Nobody edits them, because the next build writes them again. The first nine come from <code>NNSimpleOps.td</code>, which includes the dialect and the type declarations. The last one comes from <code>NNSimplePasses.td</code>.</p>
 <table class="wrapfirst">
   <tr><th>Generated file</th><th>Made from</th><th>What is in it</th></tr>
   <tr><td><code>NNSimpleOps.h.inc</code><br><code>NNSimpleOps.cpp.inc</code></td><td>The five operation declarations</td><td>One C++ class for each operation: the accessors such as <code>getLhs()</code>, the <code>build</code> functions, the parser, the printer, and the checks on the operand types.</td></tr>
@@ -30,9 +32,15 @@
   <tr><td><code>NNSimplePasses.h.inc</code></td><td>The two pass declarations</td><td>For each pass: a base class such as <code>NNSimpleFuseAddReluBase</code>, a function that creates the pass, and a function that registers it.</td></tr>
 </table>
 
-<h4>3. Which parts of the C++ are hand-written</h4>
-<p>No file is half hand-written and half generated. A hand-written <code>.cpp</code> or <code>.h</code> file brings in the generated code with <code>#include</code>, and the compiler then sees the two as one file. For example, these are the last two lines of the hand-written <code>NNSimpleOps.cpp</code>:</p>
+<h4>Step 3. The developer writes the C++ that the generator left open</h4>
+<p>The generated classes are not complete. The developer writes the rest in normal <code>.cpp</code> and <code>.h</code> files. Each of these files brings in the generated code with <code>#include</code>, and the compiler then sees the two as one file. So no file is half hand-written and half generated. For example, these are the last two lines of the hand-written <code>NNSimpleOps.cpp</code>:</p>
 {{repo:lib/NNSimple/NNSimpleOps.cpp:107-108|expect=#define GET_OP_CLASSES}}
+<table class="wrapfirst">
+  <tr><th>File</th><th>What the developer writes in it</th><th>Section</th></tr>
+  <tr><td><code>include/NNSimple/*.h</code> (four files)</td><td>Almost nothing. Each file is 17 to 29 lines, and its content is <code>#include</code> lines that bring in the generated declarations.</td><td>3.1</td></tr>
+  <tr><td><code>lib/NNSimple/<wbr>NNSimpleOps.cpp</code></td><td>The bodies that step 1 promised: <code>verify</code> and <code>fold</code> of add and const, and <code>getCanonicalizationPatterns</code> of add and relu. Also one pattern that is fully in C++, <code>AddZeroElimination</code> (<code>x + 0</code>).</td><td>3.6 to 3.8</td></tr>
+  <tr><td><code>lib/NNSimple/<wbr>NNSimpleDialect.cpp</code><br><code>lib/NNSimple/<wbr>NNSimpleTypes.cpp</code></td><td>Two short functions, <code>initialize()</code> and <code>registerTypes()</code>. They add the operations and the types to the dialect. The lists of operations and types come from generated files.</td><td>3.2, 3.3</td></tr>
+</table>
 <p>So one C++ class can have two authors. This is the class <code>AddOp</code>:</p>
 <table class="wrapfirst">
   <tr><th>Part of the class <code>AddOp</code></th><th>Who wrote it</th><th>Where it is</th></tr>
@@ -41,22 +49,42 @@
   <tr><td>The body of <code>fold()</code></td><td>The developer</td><td><code>NNSimpleOps.cpp</code>, section 3.7</td></tr>
   <tr><td>The body of <code>getCanonicalizationPatterns()</code></td><td>The developer</td><td><code>NNSimpleOps.cpp</code>, section 3.8</td></tr>
 </table>
-<p>The developer must write these three bodies because the declaration of add says <code>hasVerifier</code>, <code>hasFolder</code> and <code>hasCanonicalizer</code>. For each of them, the generator declares the function and leaves the body to the developer.</p>
-<p>A pass is divided in the same way. The generator writes the base class <code>NNSimpleFuseAddReluBase</code>. The developer writes the class <code>NNSimpleFuseAddRelu</code> on top of it, with the function <code>runOnOperation()</code> that does the work.</p>
+<p>The generator declares these three functions because of the three lines of step 1, and it leaves the bodies to the developer. If a body is missing, the link in step 6 fails.</p>
 
-<h4>4. The IR files</h4>
-<p>These are the files of Part 4. A person writes the first one. Each of the others is the printed output of a tool.</p>
+<h4>Step 4. The developer writes the passes</h4>
+<p>A pass is divided in the same way as an operation. In step 2 the generator made a base class for each pass. The developer writes the pass class on top of it, with the function <code>runOnOperation()</code> that does the work.</p>
 <table class="wrapfirst">
-  <tr><th>File</th><th>Who makes it</th><th>Level</th></tr>
-  <tr><td><code>out/kernel.1_nnsimple.mlir</code></td><td>A person, by hand. In a real project an importer, such as torch-mlir, makes it from a model.</td><td>1</td></tr>
+  <tr><th>File</th><th>What the developer writes in it</th><th>Section</th></tr>
+  <tr><td><code>lib/NNSimple/<wbr>NNSimplePasses.cpp</code></td><td>The pattern <code>NNSimpleFuseAddReluRewriter</code>, the pass class <code>NNSimpleFuseAddRelu</code> on top of the generated <code>NNSimpleFuseAddReluBase</code>, and the registration of <code>-nnsimple-pipeline</code>.</td><td>3.9</td></tr>
+  <tr><td><code>lib/NNSimple/<wbr>NNSimpleLinalgLowering.cpp</code></td><td>The type converter, five conversion patterns (one for each operation), and the pass class <code>NNSimpleLowerToLinalg</code> on top of the generated <code>NNSimpleLowerToLinalgBase</code>.</td><td>3.10</td></tr>
+</table>
+
+<h4>Step 5. The developer writes <code>main()</code> and the build files</h4>
+<p><code>nnsimple-opt/nnsimple-opt.cpp</code> holds <code>main()</code> (section 3.11). The <code>CMakeLists.txt</code> files say what to generate, what to compile and what to link (section 3.1).</p>
+
+<h4>Step 6. The compiler makes the library and the tool</h4>
+<p>The C++ compiler compiles the hand-written C++ of steps 3 to 5 together with the generated C++ of step 2. The results are the library <code>libMLIRNNSimple.a</code> and the tool <code>out/nnsimple-build/bin/nnsimple-opt</code>.</p>
+
+<h4>Step 7. The developer writes IR by hand</h4>
+<p>A person writes two kinds of <code>.mlir</code> files:</p>
+<ul>
+  <li>The tests, <code>test/NNSimple/*.mlir</code>. Each one holds IR text as the input, with the <code>RUN</code> line and the <code>CHECK</code> lines (section 3.12).</li>
+  <li>The first input of Part 4, <code>out/kernel.1_nnsimple.mlir</code> (level 1). In a real project an importer, such as torch-mlir, makes this file from a model.</li>
+</ul>
+
+<h4>Step 8. The tools make all the other IR files</h4>
+<p>These are the lower levels of Part 4. Each file is the printed output of a tool, and no person writes it.</p>
+<table class="wrapfirst">
+  <tr><th>File</th><th>The tool that makes it</th><th>Level</th></tr>
   <tr><td><code>out/kernel.1b_fused.mlir</code><br><code>out/kernel.2_linalg.mlir</code></td><td><code>nnsimple-opt</code></td><td>1 and 2</td></tr>
   <tr><td><code>out/kernel.3_buffers.mlir</code><br><code>out/kernel.4_loops.mlir</code><br><code>out/kernel.5_branches.mlir</code><br><code>out/kernel.6_llvm_dialect.mlir</code></td><td><code>mlir-opt</code></td><td>3 to 6</td></tr>
   <tr><td><code>out/kernel.7.ll</code></td><td><code>mlir-translate</code></td><td>7</td></tr>
   <tr><td><code>out/kernel.8_O2.ll</code></td><td><code>opt</code></td><td>8</td></tr>
   <tr><td><code>out/kernel.9_x86.s</code></td><td><code>llc</code></td><td>9</td></tr>
-  <tr><td><code>examples/mlir/run_kernel.c</code></td><td>A person, by hand. It is the small C program that calls the compiled function.</td><td>10</td></tr>
-  <tr><td><code>out/kernel.o</code><br><code>out/run_kernel</code></td><td><code>llc</code> makes the object file. <code>clang</code> compiles the C program and links the two.</td><td>10</td></tr>
 </table>
+
+<h4>Step 9. A person writes the C program that calls the result</h4>
+<p><code>examples/mlir/run_kernel.c</code> is written by hand. It is the small C program that calls the compiled function (level 10). Then <code>llc</code> makes the object file <code>out/kernel.o</code>, and <code>clang</code> compiles the C program and links the two into <code>out/run_kernel</code>.</p>
 <div class="box key"><span class="tag">In one sentence</span><p>The developer writes the declarations (<code>.td</code>), the logic (<code>.cpp</code>), the tests and the first IR file. Each <code>.inc</code> file comes from the generator, and each later IR file comes from a tool.</p></div>
 
 <h3>Ten wrong ideas, and the right ones</h3>
