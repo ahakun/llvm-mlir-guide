@@ -2890,7 +2890,7 @@ int main(void) {
 <p>A person writes two kinds of <code>.mlir</code> files:</p>
 <ul>
   <li>The tests, <code>test/NNSimple/*.mlir</code>. Each one holds IR text as the input, with the <code>RUN</code> line and the <code>CHECK</code> lines (section 3.12).</li>
-  <li>The first input of Part 4, <code>out/kernel.1_nnsimple.mlir</code> (level 1). In a real project an importer, such as torch-mlir, makes this file from a model.</li>
+  <li>The first input of Part 4, <code>test/Integration/add-relu-e2e.mlir</code>. It is also a test file of the repository, on the branch <code>starter/D-02</code>. The command of level 1 copies it to <code>out/kernel.1_nnsimple.mlir</code>. In a real compiler an importer makes this IR from a model. Nobody wrote an importer for nnsimple (section 3.5).</li>
 </ul>
 
 <h4>Step 8. The tools make all the other IR files</h4>
