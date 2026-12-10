@@ -33,6 +33,8 @@
       <p>The input is a test file of the repository. It is on the branch of the last exercise, so get it out of git first:</p>
       {{cmd:ladder-input}}
       {{git:origin/starter/D-02:test/Integration/add-relu-e2e.mlir:19-25|expect=func.func @kernel}}
+      <p>A person wrote this file by hand. Normally an importer, such as torch-mlir, makes it from a PyTorch model (section 3.5).</p>
+      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> and <code>mlir-opt</code> are C++ programs that read <code>.mlir</code> text, run a pass on it, and print the result as text again. They make the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
       <p>Two operations, and each says what it does. The type holds the element type, the shape and the layout <code>NCHW</code>. A rule such as “an add followed by a relu can be one operation” is easy to write here. That rule is the pass of section 3.9. Run it:</p>
       {{cmd:ladder-fuse}}
       {{file:out/kernel.1b_fused.mlir}}

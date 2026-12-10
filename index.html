@@ -2181,6 +2181,8 @@ module {
     %out = nnsimple.relu %sum : !nnsimple.tensor&lt;f32, [1, 3], NCHW&gt; -&gt; !nnsimple.tensor&lt;f32, [1, 3], NCHW&gt;
     return %out : !nnsimple.tensor&lt;f32, [1, 3], NCHW&gt;
 }</code></pre></figure>
+      <p>A person wrote this file by hand. Normally an importer, such as torch-mlir, makes it from a PyTorch model (section 3.5).</p>
+      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> and <code>mlir-opt</code> are C++ programs that read <code>.mlir</code> text, run a pass on it, and print the result as text again. They make the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
       <p>Two operations, and each says what it does. The type holds the element type, the shape and the layout <code>NCHW</code>. A rule such as “an add followed by a relu can be one operation” is easy to write here. That rule is the pass of section 3.9. Run it:</p>
       <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -nnsimple-fuse-add-relu out/kernel.1_nnsimple.mlir -o out/kernel.1b_fused.mlir</span></pre></div>
       <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.1b_fused.mlir</span></figcaption><pre><code data-lang="mlir">module {
