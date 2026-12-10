@@ -87,6 +87,18 @@
 <p><code>examples/mlir/run_kernel.c</code> is written by hand. It is the small C program that calls the compiled function (level 10). Then <code>llc</code> makes the object file <code>out/kernel.o</code>, and <code>clang</code> compiles the C program and links the two into <code>out/run_kernel</code>.</p>
 <div class="box key"><span class="tag">In one sentence</span><p>The developer writes the declarations (<code>.td</code>), the logic (<code>.cpp</code>), the tests and the first IR file. Each <code>.inc</code> file comes from the generator, and each later IR file comes from a tool.</p></div>
 
+<h3>From a PyTorch model to machine code: production and this guide</h3>
+<p>In production, one command takes a PyTorch model to machine code. Inside that command are the stages below. The last column shows what does the same job in this guide.</p>
+<table class="wrapfirst">
+  <tr><th>Stage</th><th>What happens</th><th>Real tool</th><th>In the guide</th></tr>
+  <tr><td>1. Capture</td><td>A PyTorch model is a Python object, not a file. This stage records it as a graph of operations.</td><td><code>torch.export</code> in PyTorch</td><td>Not shown</td></tr>
+  <tr><td>2. Import</td><td>The PyTorch graph becomes MLIR operations of the <code>torch</code> dialect.</td><td>torch-mlir, its importer</td><td>The hand-written <code>add-relu-e2e.mlir</code>, in the nnsimple dialect</td></tr>
+  <tr><td>3. High-level lowering</td><td>The operations of that dialect become <code>linalg</code> operations.</td><td>torch-mlir, its lowering passes</td><td><code>nnsimple-opt</code>, the pass <code>-nnsimple-lower-to-linalg</code></td></tr>
+  <tr><td>4. Lowering for the target</td><td>Buffers, loops, and the optimizations for one target.</td><td>A backend compiler such as IREE, or the compiler of a hardware vendor</td><td><code>mlir-opt</code>, levels 3 to 6</td></tr>
+  <tr><td>5. Code generation</td><td>LLVM IR becomes machine code.</td><td>LLVM</td><td>Levels 7 to 9</td></tr>
+  <tr><td>6. Run</td><td>A runtime loads the compiled code and the weights, and calls it.</td><td>The runtime of that compiler</td><td><code>run_kernel.c</code>, level 10</td></tr>
+</table>
+
 <h3>Ten wrong ideas, and the right ones</h3>
 <table class="wrapfirst">
   <tr><th>Wrong idea</th><th>What is true</th><th>You saw it in</th></tr>
