@@ -298,7 +298,7 @@ Ubuntu LLVM version 22.1.8
   <tr><td><code>-S -emit-llvm</code></td><td>LLVM IR as text (<code>.ll</code>). This is what you did.</td></tr>
   <tr><td><code>-c -emit-llvm</code></td><td>LLVM IR in binary form (<code>.bc</code>, section 1.6).</td></tr>
 </table>
-<p id="clang-ir">This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each block that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block.</p>
+<p id="clang-ir">This is the function in the <code>-O0</code> file. The comments at the ends of the lines are added by this guide to help you read; your own file does not have them. This is so for each listing that says so in its title. Only the <code>; preds = …</code> comments come from the tool: they name the blocks that jump to this block (the table below says what a block is).</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/sum_relu.O0.ll</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define dso_local i32 @sum_relu(i32 noundef %0, i32 noundef %1) #0 {
   %3 = alloca i32, align 4         ; room for a on the stack (4-byte aligned)
   %4 = alloca i32, align 4         ; room for b
@@ -333,7 +333,7 @@ Ubuntu LLVM version 22.1.8
   <tr><td><code>11:</code> and <code>12:</code></td><td>Labels. Each starts a new <b>basic block</b>.</td></tr>
   <tr><td><code>ret i32 %13</code></td><td>Return.</td></tr>
 </table>
-<p>The numbers are automatic names. Each thing in a function that has no name of its own gets the next number, from one counter. The two parameters get <code>%0</code> and <code>%1</code>. The first basic block needs a name too, because jumps and <code>phi</code> refer to blocks. It gets <code>2</code>, but its label line <code>2:</code> is not printed. That is why the first instruction is <code>%3</code> and not <code>%2</code>. You can see the hidden name in the comment <code>; preds = %2</code>: “this block is entered from block 2”. The blocks <code>11</code> and <code>12</code> get their numbers from the same counter.</p>
+<p>The numbers are automatic names. Each thing in a function that has no name of its own gets the next number, from one counter. The two parameters get <code>%0</code> and <code>%1</code>. The first basic block needs a name too, because jumps and <code>phi</code> (section 1.3) refer to blocks. It gets <code>2</code>, but its label line <code>2:</code> is not printed. That is why the first instruction is <code>%3</code> and not <code>%2</code>. You can see the hidden name in the comment <code>; preds = %2</code>: “this block is entered from block 2”. The blocks <code>11</code> and <code>12</code> get their numbers from the same counter.</p>
 <div class="box"><span class="tag">Why store the parameters and load them again?</span><p>It is not necessary, and the IR can use <code>%0</code> and <code>%1</code> directly. Section 1.3 removes these lines and the add becomes <code>add nsw i32 %0, %1</code>. The frontend writes them because in C a parameter is a variable: the code can assign to it (<code>a = 5;</code>) or take its address (<code>&amp;a</code>). An IR value such as <code>%0</code> is given once and has no address. Thus at <code>-O0</code> <code>clang</code> uses one rule for each variable, parameters included: make a stack slot, <code>store</code> on each write, <code>load</code> on each read. The rule is always correct and needs no analysis. The optimizer removes the slots that are not necessary.</p></div>
 <p>These are the nouns of LLVM IR:</p>
 <table>
@@ -406,7 +406,7 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
 <ul>
   <li><b>Optimize.</b> The IR stays at the same level and becomes better. This section.</li>
   <li><b>Lower.</b> Replace the IR by IR that is nearer to the machine. The LLVM backend of section 1.5 is also a list of passes, and instruction selection is one of them. In MLIR this is the main use: sections 2.5 and 3.10, and nearly every step of Part 4.</li>
-  <li><b>Analyze or check.</b> Change nothing. The verifier is such a pass, and so is the counting pass that you write in section 1.8.</li>
+  <li><b>Analyze or check.</b> Change nothing. The verifier, which checks that the IR follows the rules, is such a pass, and so is the counting pass that you write in section 1.8.</li>
 </ul>
 <p>A compiler that only turns a graph into instructions for a chip, and optimizes nothing, is thus also a list of passes. Its passes are of the second kind.</p></div>
 <p>First make an unoptimized file that passes are allowed to touch. At <code>-O0</code>, <code>clang</code> marks each function <code>optnone</code> (look at the comment above <code>define</code> in the whole <code>-O0</code> file). That mark tells passes to skip the function. The extra flag (<code>-disable-O0-optnone</code>) leaves the mark out.</p>
@@ -435,7 +435,7 @@ attributes #0 = { noinline nounwind optnone uwtable "frame-pointer"="all" "min-l
   ret i32 %spec.select                                   ; return it
 }</code></pre></figure>
 <p><code>simplifycfg</code> removed the branch (“CFG” is the control-flow graph, the picture of blocks and jumps). <code>instcombine</code> recognised the pattern as a maximum. Three passes gave the form that <code>-O2</code> gave.</p>
-<p><code>-O2</code> is such a list, only longer. You can print it:</p>
+<p><code>-O2</code> is such a list, only longer. A list of passes that run in order is called a <b>pipeline</b>. You can print it:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">opt -passes='default&lt;O2&gt;' -print-pipeline-passes -disable-output out/sum_relu.raw.ll | tr ',' '\n' | wc -l</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">113</code></pre></figure>
 <p>On this LLVM version the printed <code>-O2</code> pipeline has 113 comma-separated entries.</p>
@@ -576,7 +576,7 @@ define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 nou
 
 <h3>1.7 LLVM as a library: your own program makes the IR</h3>
 <p>This section makes one big change. In sections 1.1 to 1.6 the IR came from a C file: <code>clang</code> read <code>sum_relu.c</code> and wrote the IR. In this section there is no C input file for <code>clang</code>.</p>
-<p>Instead we are writing a small program that does by hand the IR-building part of what <code>clang</code> does for <code>sum_relu.c</code>, through the same builder in the same library. It does not read any C program. Our calls are fixed in <code>main</code>, so our program can make only this one function.</p>
+<p>Instead we are writing a small program that does by hand the IR-building part of what <code>clang</code> does for <code>sum_relu.c</code>, through the same LLVM class, <code>IRBuilder</code>, in the same library. It does not read any C program. Our calls are fixed in <code>main</code>, so our program can make only this one function.</p>
 <div class="box limit"><span class="tag">Take care</span><p>The program is written in C++, but this section is not about compiling C++ to IR. The C++ program takes the place of <code>clang</code>: it is the thing that <b>makes</b> IR. It has no input file.</p></div>
 <p>This is possible because LLVM is first a set of libraries. The tools that you ran are small programs that call these libraries. <code>clang</code> does three things:</p>
 <ol>
@@ -1420,7 +1420,7 @@ public:
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc, lines 213-215</span></figcaption><pre><code data-lang="cpp">  static void build(::mlir::OpBuilder &amp;odsBuilder, ::mlir::OperationState &amp;odsState, ::mlir::Type result, ::mlir::Value lhs, ::mlir::Value rhs);
   static AddOp create(::mlir::OpBuilder &amp;builder, ::mlir::Location location, ::mlir::Type result, ::mlir::Value lhs, ::mlir::Value rhs);
   static AddOp create(::mlir::ImplicitLocOpBuilder &amp;builder, ::mlir::Type result, ::mlir::Value lhs, ::mlir::Value rhs);</code></pre></figure>
-<p>And the checks, the hooks, the parser and the printer:</p>
+<p>And the checks, the hooks (functions that MLIR calls, and that you write in sections 3.6 to 3.8), the parser and the printer:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc, lines 225-231</span></figcaption><pre><code data-lang="cpp">  ::llvm::LogicalResult verifyInvariantsImpl();
   ::llvm::LogicalResult verifyInvariants();
   ::llvm::LogicalResult verify();
@@ -2118,7 +2118,7 @@ module {
       mlir::MlirOptMain(argc, argv, "NNSimple optimizer driver\n", registry));
 }</code></pre></figure>
 <p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
-<div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
+<div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment. These pieces are called hooks.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
 <h4>How MLIR finds your code, and what runs it</h4>
 <table class="wrapfirst">
   <tr><th>What you write</th><th>How MLIR gets to know it</th><th>What runs it</th></tr>

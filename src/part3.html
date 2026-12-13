@@ -112,7 +112,7 @@
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=174-180|expect=getLhs()}}
 <p>The functions that make a new <code>nnsimple.add</code>. <code>build</code> fills in a description of the operation. <code>create</code> makes the operation and returns it:</p>
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=213-215|expect=static void build}}
-<p>And the checks, the hooks, the parser and the printer:</p>
+<p>And the checks, the hooks (functions that MLIR calls, and that you write in sections 3.6 to 3.8), the parser and the printer:</p>
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=225-231|expect=verifyInvariantsImpl}}
 <details><summary>The whole generated class</summary>{{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=145-234|expect=class AddOp : public ::mlir::Op}}</details>
 <p>Each line of the declaration is in it:</p>
@@ -265,7 +265,7 @@
 <h3>3.11 nnsimple-opt: 18 lines of main</h3>
 {{repo:nnsimple-opt/nnsimple-opt.cpp:22-39|expect=int main}}
 <p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
-<div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
+<div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment. These pieces are called hooks.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
 <h4>How MLIR finds your code, and what runs it</h4>
 <table class="wrapfirst">
   <tr><th>What you write</th><th>How MLIR gets to know it</th><th>What runs it</th></tr>
