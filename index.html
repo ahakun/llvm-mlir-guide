@@ -2938,6 +2938,19 @@ output = compiled(next_input)                        # a later inference: run on
   <tr><td>9. Run</td><td>At the first inference</td><td>PyTorch calls the compiled code with the input and returns the output.</td><td>PyTorch, then the runtime of the vendor</td></tr>
   <tr><td>10. Check, then run</td><td>At each later inference</td><td>PyTorch checks that the input still fits what was captured, such as the types and the shapes. If it fits, only stage 9 runs. If not, stages 3 to 9 run again.</td><td>PyTorch</td></tr>
 </table>
+<p>This is an example of the function of a vendor: the one of the IREE compiler, shortened. PyTorch finds it under the name <code>turbine_cpu</code>, which the package lists in its <code>setup.py</code>.</p>
+<figure class="code"><figcaption><span class="where">iree-turbine: iree/turbine/dynamo/backends/base.py, shortened</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="python">def _backend(gm: torch.fx.GraphModule, example_inputs):   # stage 4: PyTorch calls this function
+    gm = turbine_cpu_pass_pipeline(gm, example_inputs)
+    fx_importer = FxImporter()
+    fx_importer.import_graph_module(gm)                     # stage 5: FX graph to MLIR, torch dialect
+    module_op = fx_importer.module_op
+    ...                                                     # removed: the lines that find the device
+    launch = Launchable.jit_compile(str(module_op), entry_point=entry_point)   # prepares only
+    launch.preload(device=device)                           # stages 6 to 8: compile and load
+    call_func = lambda *args: launch(*[arg.data for arg in args], device=device)   # stage 9 calls this
+    return make_boxed_func(call_func)
+
+backend = aot_autograd(fw_compiler=_backend)               # the object that has the name turbine_cpu</code></pre></figure>
 <p>This guide did stages 5 to 9 by hand. The hand-written <code>add-relu-e2e.mlir</code> stands for the result of stage 5, in the nnsimple dialect. <code>nnsimple-opt</code> with the pass <code>-nnsimple-lower-to-linalg</code> is stage 6. The tools <code>mlir-opt</code>, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> are stage 7 (levels 3 to 9), and <code>run_kernel.c</code> is stages 8 and 9 (level 10).</p>
 
 <h3>Ten wrong ideas, and the right ones</h3>
