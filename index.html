@@ -1692,7 +1692,7 @@ OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
   }
   return DenseElementsAttr::get(lhsType, results);
 }</code></pre></figure>
-<p>The <code>adaptor</code> gives each operand as a constant attribute, or as null when the operand is not a constant. The function adds the numbers one by one and returns a new attribute. It does not create an operation. The engine does that, by asking the dialect to turn the attribute into its constant operation:</p>
+<p>The <code>adaptor</code> gives each operand as a constant attribute, or as null when the operand is not a constant. The function adds the numbers one by one and returns a new attribute. It does not create an operation. The MLIR function <code>applyPatternsGreedily</code>, which the <code>-canonicalize</code> pass calls, does that. It must put a constant operation in the IR, but it does not know which operation is the constant of nnsimple. So it calls the function <code>materializeConstant</code> of the dialect, which is hand-written in nnsimple:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">lib/NNSimple/NNSimpleDialect.cpp, lines 30-36</span></figcaption><pre><code data-lang="cpp">Operation *NNSimpleDialect::materializeConstant(OpBuilder &amp;builder,
                                                 Attribute value, Type type,
                                                 Location loc) {
