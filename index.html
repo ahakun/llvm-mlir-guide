@@ -1154,7 +1154,7 @@ exit code: 1</code></pre></figure>
 <div class="box key"><span class="tag">Built and run here</span><p>The source code in this part is copied from the repository <code>nnsimple-exercises</code>, the folder next to the guide folder (see <a href="#setup">Setup</a>): branch <code>master</code>, commit <code>dde6d73</code>. Those blocks have the label <span class="badge repo">nnsimple repo</span>. This guide builds that code against LLVM and MLIR 22.1.8 and runs it. What the build and the tool produce has the label <span class="badge ran">ran here</span>.</p><p>The repository does not say which LLVM version it is written for. Version 22 was the release line when it was written, in spring 2026, and the code builds with it without a change.</p></div>
 
 <h3>3.1 A dialect project is a library plus a thin executable</h3>
-<p>In software terms, the project produces two things: a library that holds the dialect, and a small executable that is <code>mlir-opt</code> with this dialect added. Part of the library's source is generated at build time.</p>
+<p>In software terms, the project produces two things: a library that holds the dialect, and a small executable named <code>nnsimple-opt</code> that is <code>mlir-opt</code> with this dialect added. Part of the library's source is generated at build time.</p>
 <div class="flow">
   <div class="node"><code>.td</code> files<small>declarations, written by you</small></div>
   <div class="edge">mlir-tblgen</div>
