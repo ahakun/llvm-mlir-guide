@@ -178,7 +178,7 @@ STEPS = [
         f"{N} -canonicalize {T}/add-canonicalize.mlir",
     ]),
     ("nn-relu-relu", [
-        f"{N} -canonicalize {X}/relu_relu.mlir",
+        f"{N} -canonicalize ../llvm-mlir-guide/{X}/relu_relu.mlir",
     ]),
     ("nn-fuse", [
         f"{N} -nnsimple-fuse-add-relu {T}/nnsimple-fuse-test.mlir",

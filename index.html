@@ -1850,7 +1850,7 @@ struct ReluReluElimination : public ::mlir::RewritePattern {
   %1 = nnsimple.relu %0 : !nnsimple.tensor&lt;f32, [4], NCHW&gt; -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt;
   return %1 : !nnsimple.tensor&lt;f32, [4], NCHW&gt;
 }</code></pre></figure>
-<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -canonicalize examples/nnsimple/relu_relu.mlir</span></pre></div>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -canonicalize ../llvm-mlir-guide/examples/nnsimple/relu_relu.mlir</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="mlir">module {
   func.func @twice(%arg0: !nnsimple.tensor&lt;f32, [4], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt; {
     %0 = nnsimple.relu %arg0 : &lt;f32, [4], NCHW&gt; -&gt; &lt;f32, [4], NCHW&gt;
