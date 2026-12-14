@@ -1301,7 +1301,7 @@ mlir-tblgen --gen-pass-decls	NNSimplePasses.td	-o NNSimplePasses.h.inc</code></p
         void registerTypes();
     }];
 }</code></pre></figure>
-<p><code>name</code> is the prefix that you see in the IR text (<code>nnsimple.add</code>). <code>cppNamespace</code> is where the generated C++ classes go. The one piece of C++ that goes with it registers the operations and types when the dialect is loaded. The lists themselves are generated:</p>
+<p><code>name</code> is the prefix that you see in the IR text (<code>nnsimple.add</code>). <code>cppNamespace</code> is where the generated C++ classes go. The generator makes the dialect class from this record, but it only declares the function <code>initialize()</code>. Its hand-written body registers the operations and types when the dialect is loaded. The lists themselves are generated:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">lib/NNSimple/NNSimpleDialect.cpp, lines 22-28</span></figcaption><pre><code data-lang="cpp">void NNSimpleDialect::initialize() {
   addOperations&lt;
 #define GET_OP_LIST

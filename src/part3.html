@@ -76,7 +76,7 @@
 <h3>3.2 Declare the dialect</h3>
 <p>The <code>.td</code> files are written in <b>TableGen</b>, a declaration language used across LLVM. This record declares the dialect:</p>
 {{repo:include/NNSimple/NNSimpleDialect.td:18-33|expect=def NNSimple_Dialect}}
-<p><code>name</code> is the prefix that you see in the IR text (<code>nnsimple.add</code>). <code>cppNamespace</code> is where the generated C++ classes go. The one piece of C++ that goes with it registers the operations and types when the dialect is loaded. The lists themselves are generated:</p>
+<p><code>name</code> is the prefix that you see in the IR text (<code>nnsimple.add</code>). <code>cppNamespace</code> is where the generated C++ classes go. The generator makes the dialect class from this record, but it only declares the function <code>initialize()</code>. Its hand-written body registers the operations and types when the dialect is loaded. The lists themselves are generated:</p>
 {{repo:lib/NNSimple/NNSimpleDialect.cpp:22-28|expect=NNSimpleDialect::initialize}}
 
 <h3>3.3 Declare a type</h3>
