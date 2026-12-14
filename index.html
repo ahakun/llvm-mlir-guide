@@ -2663,7 +2663,7 @@ attributes #0 = { nocallback nocreateundeforpoison nofree nosync nounwind specul
   %45 = insertvalue { ptr, ptr, i64, [2 x i64], [2 x i64] } %44, i64 1, 4, 1
   ret { ptr, ptr, i64, [2 x i64], [2 x i64] } %45
 }</code></pre></figure>
-      <p>LLVM knew that the loop runs exactly three times, so it wrote the body out three times and removed the loop. You can count three <code>fadd</code> and three calls to <code>@llvm.maximum.f32</code>. The <code>malloc(76)</code> is the result buffer: 12 bytes for three floats, and 64 more so that the data can start at an address that is a multiple of 64.</p>
+      <p>LLVM knew that the loop runs exactly three times, so it wrote the body out three times and removed the loop. This is called unrolling, and it depends on the number of iterations. Here the unrolled code is small enough, so the optimizer did it. A loop with many iterations stays a loop. You can count three <code>fadd</code> and three calls to <code>@llvm.maximum.f32</code>. The <code>malloc(76)</code> is the result buffer: 12 bytes for three floats, and 64 more so that the data can start at an address that is a multiple of 64.</p>
       <p><b>Step down:</b> the backend of section 1.5.</p>
       <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">llc out/kernel.8_O2.ll -o out/kernel.9_x86.s</span></pre></div>
     </div>
