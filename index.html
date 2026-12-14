@@ -1967,7 +1967,7 @@ void registerNNSimplePipeline() {
 
 <h3>3.10 Lowering: leave your dialect</h3>
 <p>The dialect is only useful if its operations can become something that runs. The repository lowers nnsimple to the <code>linalg</code>, <code>tensor</code> and <code>arith</code> dialects. From there the passes that ship with MLIR take over (Part 4).</p>
-<p>A lowering has three parts. First, how types convert. The nnsimple tensor becomes the built-in tensor, and the layout is dropped:</p>
+<p>A lowering has three parts. First, how types convert. The nnsimple tensor becomes the built-in tensor (<code>RankedTensorType</code>), and the layout is dropped:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">lib/NNSimple/NNSimpleLinalgLowering.cpp, lines 30-38</span></figcaption><pre><code data-lang="cpp">class NNSimpleTypeConverter : public TypeConverter {
 public:
   NNSimpleTypeConverter() {
