@@ -154,7 +154,7 @@
   <tr><td><code>torch.relu(…)</code></td><td><code>nnsimple.relu %0</code></td></tr>
   <tr><td>The inputs: shape 1 by 128, type <code>float64</code></td><td>The type <code>&lt;f64, [1, 128], …&gt;</code></td></tr>
 </table>
-<p>The step between the two is an <b>importer</b>: a program that reads the PyTorch model and builds the MLIR operations in memory. For PyTorch there is a real project that does this, torch-mlir. It builds operations of its own dialect, named <code>torch</code>, and not nnsimple. Then it lowers them to <code>linalg</code>, as nnsimple does in section 3.10. Nobody wrote an importer that builds nnsimple operations, so the repository has the MLIR text written by hand. PyTorch and torch-mlir are not part of the Setup of this guide, so there is no command for them here.</p>
+<p>The step between the two is an <b>importer</b>: a program that reads the PyTorch model and builds the MLIR operations in memory. For PyTorch there is a real project that does this, torch-mlir. It builds operations of its own dialect, named <code>torch</code>, and not nnsimple. Then it lowers them to <code>linalg</code>, as nnsimple does in section 3.10. To use nnsimple with a PyTorch model, you need a pass that converts the <code>torch</code> operations to nnsimple operations. Nobody wrote it, so the repository has the MLIR text written by hand. PyTorch and torch-mlir are not part of the Setup of this guide, so there is no command for them here.</p>
 <p>Now give the <code>.mlir</code> file to <code>nnsimple-opt</code>, with no pass. It parses the text, checks it, and prints it:</p>
 {{cmd:nn-roundtrip}}
 {{out:nn-roundtrip|lang=mlir}}
