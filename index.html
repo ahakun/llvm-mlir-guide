@@ -1376,12 +1376,12 @@ public:
     let hasFolder = 1;
 }</code></pre></figure>
 <table class="wrapfirst">
-  <tr><th>Line</th><th>What it gives you</th></tr>
-  <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td>The operation <code>nnsimple.add</code>.</td></tr>
-  <tr><td><code>[Pure, Commutative]</code></td><td><b>Traits</b>: facts about the operation that general passes can use without knowing the operation. <code>Pure</code>: no side effects, so it can be deleted when nothing uses its result. <code>Commutative</code>: the order of the operands does not matter.</td></tr>
-  <tr><td><code>arguments</code>, <code>results</code></td><td>Two operands and one result, each of which must have the type from 3.3. The generator writes this check, and the named getters <code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>.</td></tr>
-  <tr><td><code>assemblyFormat</code></td><td>The pretty text syntax, and from it the parser and printer.</td></tr>
-  <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td>Three promises. Each flag says: “I will write one function of this class in C++.” The generator only declares that function, and you write its body:<br><code>hasVerifier</code>: the function <code>verify</code> (section 3.6).<br><code>hasFolder</code>: the function <code>fold</code> (section 3.7).<br><code>hasCanonicalizer</code>: the function <code>getCanonicalization<wbr>Patterns</code> (section 3.8).</td></tr>
+  <tr><th>In the declaration</th><th>What it means</th><th>In the generated class</th></tr>
+  <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td>The operation <code>nnsimple.add</code>.</td><td><code>getOperationName()</code> returns <code>"nnsimple.add"</code>.</td></tr>
+  <tr><td><code>[Pure, Commutative]</code></td><td><b>Traits</b>: facts about the operation that general passes can use without knowing the operation. <code>Pure</code>: no side effects, so it can be deleted when nothing uses its result. <code>Commutative</code>: the order of the operands does not matter.</td><td>Base classes in the first line of the class. <code>Commutative</code> is <code>OpTrait::<wbr>IsCommutative</code>, the last one. <code>Pure</code> is the three before it, about speculation and memory effects.</td></tr>
+  <tr><td><code>arguments</code>, <code>results</code></td><td>Two operands and one result, each of which must have the type from 3.3. The generator writes this check.</td><td>The getters <code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>, and the <code>build</code> and <code>create</code> functions with one parameter for each operand. Also base classes: <code>NOperands&lt;2&gt;</code>, <code>OneResult</code>.</td></tr>
+  <tr><td><code>assemblyFormat</code></td><td>The pretty text syntax.</td><td>The parser and the printer: <code>parse</code> and <code>print</code>.</td></tr>
+  <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td>Three promises. Each flag says: “I will write one function of this class in C++.” The generator only declares that function, and you write its body.</td><td><code>hasVerifier</code>: <code>verify()</code> (section 3.6).<br><code>hasFolder</code>: <code>fold(…)</code> (section 3.7).<br><code>hasCanonicalizer</code>: <code>getCanonicalization<wbr>Patterns(…)</code> (section 3.8).<br>They are declared in the class and have no body in the generated source.</td></tr>
 </table>
 <p>The generated C++ class is named <code>AddOp</code>. No file in the repository declares it. It arrives through this include:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">include/NNSimple/NNSimpleOps.h, lines 20-21</span></figcaption><pre><code data-lang="cpp">#define GET_OP_CLASSES
@@ -1518,16 +1518,7 @@ public:
   void getEffects(::llvm::SmallVectorImpl&lt;::mlir::SideEffects::EffectInstance&lt;::mlir::MemoryEffects::Effect&gt;&gt; &amp;effects);
 public:
 };</code></pre></figure></details>
-<p>Each line of the declaration is in it:</p>
-<table class="wrapfirst">
-  <tr><th>In the declaration</th><th>In the generated class</th></tr>
-  <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td><code>getOperationName()</code> returns <code>"nnsimple.add"</code>.</td></tr>
-  <tr><td><code>[Pure, Commutative]</code></td><td>Base classes in the first line. <code>Commutative</code> is <code>OpTrait::IsCommutative</code>, the last one. <code>Pure</code> is the three before it, about speculation and memory effects.</td></tr>
-  <tr><td><code>arguments</code>, <code>results</code></td><td><code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>, and the <code>build</code> and <code>create</code> functions with one parameter for each operand. Also base classes: <code>NOperands&lt;2&gt;</code>, <code>OneResult</code>.</td></tr>
-  <tr><td><code>assemblyFormat</code></td><td><code>parse</code> and <code>print</code>.</td></tr>
-  <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td><code>verify()</code>, <code>getCanonicalizationPatterns(…)</code>, <code>fold(…)</code>. They are declared here and have no body in the generated source. Those bodies are the hand-written code of sections 3.6 to 3.8.</td></tr>
-</table>
-<p>The bodies of the other functions are in the generated source file, <code>NNSimpleOps.cpp.inc</code>. The command <code>mlir-tblgen -gen-op-defs</code> made it. This is <code>create</code>. The hand-written pass of section 3.9 calls the same function of another operation, <code>FusedAddReluOp::create(…)</code>:</p>
+<p>The hooks have no body in the generated code. The bodies of the other functions are in the generated source file, <code>NNSimpleOps.cpp.inc</code>. The command <code>mlir-tblgen -gen-op-defs</code> made it. This is <code>create</code>. The hand-written pass of section 3.9 calls the same function of another operation, <code>FusedAddReluOp::create(…)</code>:</p>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/nnsimple-build/include/NNSimple/NNSimpleOps.cpp.inc, lines 114-120</span></figcaption><pre><code data-lang="cpp">AddOp AddOp::create(::mlir::OpBuilder &amp;builder, ::mlir::Location location, ::mlir::Type result, ::mlir::Value lhs, ::mlir::Value rhs) {
   ::mlir::OperationState __state__(location, getOperationName());
   build(builder, __state__, std::forward&lt;decltype(result)&gt;(result), std::forward&lt;decltype(lhs)&gt;(lhs), std::forward&lt;decltype(rhs)&gt;(rhs));
