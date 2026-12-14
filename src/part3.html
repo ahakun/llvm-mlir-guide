@@ -97,18 +97,18 @@
   <tr><th>Line</th><th>What it gives you</th></tr>
   <tr><td><code>NNSimple_Op&lt;"add", …&gt;</code></td><td>The operation <code>nnsimple.add</code>.</td></tr>
   <tr><td><code>[Pure, Commutative]</code></td><td><b>Traits</b>: facts about the operation that general passes can use without knowing the operation. <code>Pure</code>: no side effects, so it can be deleted when nothing uses its result. <code>Commutative</code>: the order of the operands does not matter.</td></tr>
-  <tr><td><code>arguments</code>, <code>results</code></td><td>Two operands and one result, each of which must have the type from 3.3. The generator writes this check, and the named accessors <code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>.</td></tr>
+  <tr><td><code>arguments</code>, <code>results</code></td><td>Two operands and one result, each of which must have the type from 3.3. The generator writes this check, and the named getters <code>getLhs()</code>, <code>getRhs()</code>, <code>getResult()</code>.</td></tr>
   <tr><td><code>assemblyFormat</code></td><td>The pretty text syntax, and from it the parser and printer.</td></tr>
   <tr><td><code>hasVerifier</code>, <code>hasCanonicalizer</code>, <code>hasFolder</code></td><td>Three promises. Each flag says: “I will write one function of this class in C++.” The generator only declares that function, and you write its body:<br><code>hasVerifier</code>: the function <code>verify</code> (section 3.6).<br><code>hasFolder</code>: the function <code>fold</code> (section 3.7).<br><code>hasCanonicalizer</code>: the function <code>getCanonicalization<wbr>Patterns</code> (section 3.8).</td></tr>
 </table>
 <p>The generated C++ class is named <code>AddOp</code>. No file in the repository declares it. It arrives through this include:</p>
 {{repo:include/NNSimple/NNSimpleOps.h:20-21|expect=GET_OP_CLASSES}}
-<div class="box"><span class="tag">Think of it as</span><p><code>protoc</code> for compilers. You declare the shape of the data. The build generates the class, the accessors, the parser and the printer. You write only the logic.</p></div>
+<div class="box"><span class="tag">Think of it as</span><p><code>protoc</code> for compilers. You declare the shape of the data. The build generates the class, the getters, the parser and the printer. You write only the logic.</p></div>
 <h4>The C++ that the generator wrote</h4>
 <p>The class is in the file <code>NNSimpleOps.h.inc</code>. The command <code>mlir-tblgen -gen-op-decls</code> made that file. It is the command that you ran by hand in section 3.1.</p>
 <p>The generated class <code>AddOp</code> is 90 lines long. Here are four pieces of it. First the start. The first line is long: scroll it to the right.</p>
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=145-162|expect=class AddOp : public ::mlir::Op}}
-<p>The accessors for the two operands:</p>
+<p>The getters for the two operands:</p>
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=174-180|expect=getLhs()}}
 <p>The functions that make a new <code>nnsimple.add</code>. <code>build</code> fills in a description of the operation. <code>create</code> makes the operation and returns it:</p>
 {{file:out/nnsimple-build/include/NNSimple/NNSimpleOps.h.inc|lines=213-215|expect=static void build}}
@@ -289,7 +289,7 @@
   <tr><th>Written by the dialect author</th><th>Generated at build time</th><th>Comes with MLIR</th></tr>
   <tr>
     <td>The <code>.td</code> declarations of the dialect, the type, the operations, one pattern and the passes.<br>The C++ bodies: <code>verify</code>, <code>fold</code>, the patterns, the passes, the lowering.<br><code>main()</code> and the build files.<br>The tests.</td>
-    <td>The classes for the operations and the type, with accessors.<br>Parsers and printers.<br>The pattern class for the declared rule.<br>The base classes and registration functions of the passes.</td>
+    <td>The classes for the operations and the type, with getters.<br>Parsers and printers.<br>The pattern class for the declared rule.<br>The base classes and registration functions of the passes.</td>
     <td>The engine: parsing, printing, verification, the pattern drivers, the pass manager, the command-line tool.<br>The dialects that nnsimple lowers to.<br>Every later step down to LLVM IR.</td>
   </tr>
 </table>
