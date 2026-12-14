@@ -1594,7 +1594,7 @@ func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: 
                                       ^
 exit code: 1</code></pre></figure>
 <p>Scroll the first line to the right. The error is “type created with unregistered dialect”: this tool does not know what <code>!nnsimple.tensor</code> is.</p>
-<p>That file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
+<p>This file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
 <figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">test/NNSimple/nnsimple-fuse-test.mlir, lines 5-9</span></figcaption><pre><code data-lang="mlir">func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; {
     %0 = nnsimple.add %arg0, %arg1 : (!nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
     %1 = nnsimple.relu %0 : !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;

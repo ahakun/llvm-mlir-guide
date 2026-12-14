@@ -142,7 +142,7 @@
 {{cmd:nn-without-dialect}}
 {{out:nn-without-dialect}}
 <p>Scroll the first line to the right. The error is “type created with unregistered dialect”: this tool does not know what <code>!nnsimple.tensor</code> is.</p>
-<p>That file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
+<p>This file is written by hand. It is a test file of the repository (section 2.2 says why IR text is written by hand here). This is its first function:</p>
 {{repo:test/NNSimple/nnsimple-fuse-test.mlir:5-9|expect=func.func @check_add}}
 <p>Read it with what you know from Part 2. <code>func.func</code> and <code>return</code> come from the <code>func</code> dialect. <code>nnsimple.add</code> and <code>nnsimple.relu</code> come from this dialect, in the syntax that their <code>assemblyFormat</code> lines declare. <code>%0</code> is the result of the add and the operand of the relu. Every value has the dialect's own tensor type: 64-bit floats, shape 1 by 128, layout NCHW.</p>
 <h4>The same function in PyTorch</h4>
