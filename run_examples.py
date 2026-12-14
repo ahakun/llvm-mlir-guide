@@ -172,7 +172,7 @@ STEPS = [
         f"{N} {T}/nnsimple-fuse-test.mlir | {N} > /dev/null && echo \"the tool reads its own output\"",
     ]),
     ("nn-verify", [
-        f"{N} {X}/bad_add.mlir; echo \"exit code: $?\"",
+        f"{N} ../llvm-mlir-guide/{X}/bad_add.mlir; echo \"exit code: $?\"",
     ]),
     ("nn-canon", [
         f"{N} -canonicalize {T}/add-canonicalize.mlir",

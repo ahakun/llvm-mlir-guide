@@ -1658,11 +1658,11 @@ print(model(a, b).shape)</code></pre></figure>
   %0 = nnsimple.add %a, %b : (!nnsimple.tensor&lt;f32, [4], NCHW&gt;, !nnsimple.tensor&lt;f32, [8], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt;
   return %0 : !nnsimple.tensor&lt;f32, [4], NCHW&gt;
 }</code></pre></figure>
-<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt examples/nnsimple/bad_add.mlir; echo "exit code: $?"</span></pre></div>
-<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">examples/nnsimple/bad_add.mlir:4:8: error: 'nnsimple.add' op operand types don't match
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt ../llvm-mlir-guide/examples/nnsimple/bad_add.mlir; echo "exit code: $?"</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">../llvm-mlir-guide/examples/nnsimple/bad_add.mlir:4:8: error: 'nnsimple.add' op operand types don't match
   %0 = nnsimple.add %a, %b : (!nnsimple.tensor&lt;f32, [4], NCHW&gt;, !nnsimple.tensor&lt;f32, [8], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt;
        ^
-examples/nnsimple/bad_add.mlir:4:8: note: see current operation: %0 = "nnsimple.add"(%arg0, %arg1) : (!nnsimple.tensor&lt;f32, [4], NCHW&gt;, !nnsimple.tensor&lt;f32, [8], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt;
+../llvm-mlir-guide/examples/nnsimple/bad_add.mlir:4:8: note: see current operation: %0 = "nnsimple.add"(%arg0, %arg1) : (!nnsimple.tensor&lt;f32, [4], NCHW&gt;, !nnsimple.tensor&lt;f32, [8], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f32, [4], NCHW&gt;
 exit code: 1</code></pre></figure>
 <p>The text after “op” is the string in the C++ above. The engine added the file position and the operation.</p>
 <div class="box"><span class="tag">Think of it as</span><p>Schema validation that is always on, or an assertion on your data structure that runs after every change.</p></div>
