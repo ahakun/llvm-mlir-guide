@@ -142,13 +142,14 @@ backend = aot_autograd(fw_compiler=_backend)               # the object that has
 <h4>Step 3. torch-mlir makes the torch dialect</h4>
 <p>This is the second output, stage 5 of the table. The importer of torch-mlir wrote one MLIR operation for each node. They are still the PyTorch operations, now in MLIR form:</p>
 {{file:examples/nnsimple/check_add.torch.mlir}}
+<p>The add has a third operand, <code>%int1</code>. It is the <code>alpha</code> of PyTorch. The full operation is <code>torch.add(input, other, alpha=1)</code>, and it computes <code>input + alpha × other</code>. The code <code>a + b</code> gives no <code>alpha</code>, so PyTorch uses the default, 1. The operation <code>torch.aten.add.Tensor</code> always has three operands, so torch-mlir writes that 1 as a constant and passes it.</p>
 <h4>Step 4. A pass makes the nnsimple dialect</h4>
 <p>This is the pass that nobody wrote: it converts <code>torch</code> operations to nnsimple operations. Its result would be the function below. The repository has it, written by hand, in a test file (section 3.5):</p>
 {{repo:test/NNSimple/nnsimple-fuse-test.mlir:5-9|expect=func.func @check_add}}
 <p>The pass would have one conversion pattern for each of the two operations, and a type converter. They are the same kind of code as in section 3.10:</p>
 <table class="wrapfirst">
   <tr><th>In the torch dialect</th><th>In the nnsimple dialect</th><th>What the pass must do</th></tr>
-  <tr><td><code>torch.aten.<wbr>add.Tensor %arg0, %arg1, %int1</code></td><td><code>nnsimple.add %arg0, %arg1</code>, the class <code>AddOp</code></td><td>Check that the third operand is the constant 1, and then replace the operation. In PyTorch, an add can multiply the second input by this number. <code>nnsimple.add</code> cannot.</td></tr>
+  <tr><td><code>torch.aten.<wbr>add.Tensor %arg0, %arg1, %int1</code></td><td><code>nnsimple.add %arg0, %arg1</code>, the class <code>AddOp</code></td><td>Check that the third operand, <code>alpha</code>, is the constant 1, and then replace the operation. <code>nnsimple.add</code> has no <code>alpha</code>.</td></tr>
   <tr><td><code>torch.aten.relu %0</code></td><td><code>nnsimple.relu %0</code>, the class <code>ReluOp</code></td><td>Replace the operation.</td></tr>
   <tr><td><code>!torch.vtensor&lt;<wbr>[1,128],f64&gt;</code></td><td><code>!nnsimple.tensor&lt;<wbr>f64, [1, 128], NCHW&gt;</code></td><td>Convert the type, and choose a layout. The <code>torch</code> type has no layout, and the nnsimple type must have one.</td></tr>
 </table>
