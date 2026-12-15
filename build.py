@@ -52,10 +52,19 @@ def select(lines, opts, what):
         last = next(i for i in range(first, len(lines)) if lines[i] == "}")
         start, lines = first + 1, lines[first:last + 1]
     if "lines" in opts:
-        a, b = map(int, opts["lines"].split("-"))
-        if b > len(lines):
-            fail(f"{what}: asked for lines {a}-{b}, file has {len(lines)}")
-        start, lines = a, lines[a - 1:b]
+        # "6,36-86" picks several ranges; a "..." line marks each gap.
+        picked, start, last = [], None, None
+        for part in opts["lines"].split(","):
+            a, _, b = part.partition("-")
+            a, b = int(a), int(b or a)
+            if b > len(lines):
+                fail(f"{what}: asked for lines {a}-{b}, file has {len(lines)}")
+            if last is not None and a > last + 1:
+                skipped = lines[last]
+                picked.append(skipped[:len(skipped) - len(skipped.lstrip())] + "...")
+            picked += lines[a - 1:b]
+            start, last = start or a, b
+        lines = picked
     if "nodir" in opts:
         lines = [l for l in lines if not re.match(r"\s*\.|\s+#", l)]
     if "expect" in opts and opts["expect"] not in lines[0]:
@@ -89,7 +98,7 @@ def expand(match):
         lines = select(read(path), opts, what)
         caption = opts.get("cap", arg)
         if "lines" in opts:
-            caption += f", lines {opts['lines']}"
+            caption += f", lines {opts['lines'].replace(',', ' and ')}"
         return figure("ran" if arg.startswith("out/") else "example", caption, lines,
                       opts.get("lang", LANG.get(path.suffix, "text")), annotate(lines, opts, what))
     if kind in ("repo", "git"):

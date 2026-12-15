@@ -2321,8 +2321,10 @@ module {
 
     <div class="panel">
       <h4>Level 6 — the llvm dialect</h4>
-      <p>The loops and the body. The start of the function is in the full file below.</p>
-      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.6_llvm_dialect.mlir, lines 50-94</span></figcaption><pre><code data-lang="mlir">    llvm.br ^bb1(%18 : i64)
+      <p>The signature, then the loops and the body. The lines between them are in the full file below.</p>
+      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.6_llvm_dialect.mlir, lines 3 and 50-94</span></figcaption><pre><code data-lang="mlir">  llvm.func @kernel(%arg0: !llvm.ptr, %arg1: !llvm.ptr, %arg2: i64, %arg3: i64, %arg4: i64, %arg5: i64, %arg6: i64, %arg7: !llvm.ptr, %arg8: !llvm.ptr, %arg9: i64, %arg10: i64, %arg11: i64, %arg12: i64, %arg13: i64) -&gt; !llvm.struct&lt;(ptr, ptr, i64, array&lt;2 x i64&gt;, array&lt;2 x i64&gt;)&gt; {
+    ...
+    llvm.br ^bb1(%18 : i64)
   ^bb1(%46: i64):  // 2 preds: ^bb0, ^bb5
     %47 = llvm.icmp "slt" %46, %17 : i64
     llvm.cond_br %47, ^bb2, ^bb6
@@ -2470,7 +2472,9 @@ module {
 
     <div class="panel">
       <h4>Level 7 — LLVM IR</h4>
-      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.7.ll, lines 36-86</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">42:                                               ; preds = %77, %14
+      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.7.ll, lines 6 and 36-86</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">define { ptr, ptr, i64, [2 x i64], [2 x i64] } @kernel(ptr %0, ptr %1, i64 %2, i64 %3, i64 %4, i64 %5, i64 %6, ptr %7, ptr %8, i64 %9, i64 %10, i64 %11, i64 %12, i64 %13) {
+  ...
+42:                                               ; preds = %77, %14
   %43 = phi i64 [ %78, %77 ], [ 0, %14 ]  ; counter of the outer loop: 0 from the entry block (%14, which has no label), %78 (counter + 1) from block 77
   %44 = icmp slt i64 %43, 1
   br i1 %44, label %45, label %79
@@ -2623,7 +2627,8 @@ attributes #0 = { nocallback nocreateundeforpoison nofree nosync nounwind specul
 
     <div class="panel">
       <h4>Level 8 — optimized LLVM IR</h4>
-      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.8_O2.ll, lines 9-48</span></figcaption><pre><code data-lang="llvm">.preheader:
+      <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.8_O2.ll, lines 8-48</span></figcaption><pre><code data-lang="llvm">define { ptr, ptr, i64, [2 x i64], [2 x i64] } @kernel(ptr readnone captures(none) %0, ptr readonly captures(none) %1, i64 %2, i64 %3, i64 %4, i64 %5, i64 %6, ptr readnone captures(none) %7, ptr readonly captures(none) %8, i64 %9, i64 %10, i64 %11, i64 %12, i64 %13) local_unnamed_addr #1 {
+.preheader:
   %14 = tail call dereferenceable_or_null(76) ptr @malloc(i64 76)
   %15 = ptrtoint ptr %14 to i64
   %16 = add i64 %15, 63
