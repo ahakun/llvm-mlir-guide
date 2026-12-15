@@ -1251,6 +1251,7 @@ NNSimpleOpsTypes.h.inc
 NNSimplePasses.h.inc
 3294</code></pre></figure>
 <p>Compare the last number with the line count of the <code>.td</code> files above. The generator wrote more than ten times as much C++ as there are declarations. The sections below show pieces of it next to the declaration that each piece came from.</p>
+<p>This build passes at the first try because the repository already holds all the hand-written C++. <a href="#dev-loop">Part 5</a> shows how the work goes when you add an operation yourself.</p>
 <h4>The commands that made the generated C++</h4>
 <p>The <code>ninja</code> command did two different things, one after the other. First it ran the generator <code>mlir-tblgen</code>, once for each <code>.inc</code> file. Then it ran the C++ compiler on the hand-written files, which include the generated ones, and linked the tool.</p>
 <p>You can ask <code>ninja</code> for the generator commands that it ran. <code>ninja -t commands</code> prints all commands of the build. The <code>grep</code> keeps three pieces of each generator command, and <code>paste</code> puts them on one line: the option that says what to generate, the <code>.td</code> input, and the <code>.inc</code> output.</p>
@@ -2914,6 +2915,16 @@ int main(void) {
 <h4>Step 9. A person writes the C program that calls the result</h4>
 <p><code>examples/mlir/run_kernel.c</code> is written by hand. It is the small C program that calls the compiled function (level 10). Then <code>llc</code> makes the object file <code>out/kernel.o</code>, and <code>clang</code> compiles the C program and links the two into <code>out/run_kernel</code>.</p>
 <div class="box key"><span class="tag">In one sentence</span><p>The developer writes the declarations (<code>.td</code>), the logic (<code>.cpp</code>), the tests and the first IR file. Each <code>.inc</code> file comes from the generator, and each later IR file comes from a tool.</p></div>
+<h4 id="dev-loop">The same steps during development</h4>
+<p>The nine steps are in the order of the finished repository. During development you do not write everything and then build. You work in a short loop, on one operation or one rule at a time. This guide tried the loop on a copy of the repository:</p>
+<table class="wrapfirst">
+  <tr><th>What you do</th><th>What you get</th></tr>
+  <tr><td>1. Declare a new operation in the <code>.td</code> file, with no <code>has…</code> flag. Build with <code>ninja nnsimple-opt</code>.</td><td>The build runs the generator first, so you never run <code>mlir-tblgen</code> by hand. The build passes with no new C++, and the tool can read and print the new operation.</td></tr>
+  <tr><td>2. Add a promise to an operation, for example <code>let hasFolder = 1;</code> on <code>nnsimple.mul</code>. Build again.</td><td>The compile step passes, and the link step fails. The message names the body that is missing: <code>undefined reference to `mlir::nnsimple::<wbr>MulOp::fold(…)'</code></td></tr>
+  <tr><td>3. Write that body in the <code>.cpp</code> file. Build again.</td><td>The build passes.</td></tr>
+  <tr><td>4. Write a small <code>.mlir</code> file by hand, and run the tool on it.</td><td>You see if the rule does its work. For some mistakes this is the only check. For example, a rewrite pattern that is written but not registered gives no build error: the rule just does not run.</td></tr>
+</table>
+<p>The repository teaches this loop. Its branches with the name <code>starter/…</code> are exercises. For example, <code>starter/A-01</code> has a file <code>EXERCISE.md</code> that names the <code>.td</code> and <code>.cpp</code> files to edit. The exercise is done when <code>ninja nnsimple-opt</code> builds and one test file passes.</p>
 
 <h3>From a PyTorch model to machine code: production and this guide</h3>
 <p>In production you do not run each tool by hand. A compiler that is built on MLIR and LLVM can plug into PyTorch, and then you write these lines. The name <code>"vendor"</code> stands for the name of that compiler. For the IREE compiler it is <code>"turbine_cpu"</code>.</p>

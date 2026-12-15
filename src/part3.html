@@ -53,6 +53,7 @@
 {{cmd:nn-build-result}}
 {{out:nn-build-result}}
 <p>Compare the last number with the line count of the <code>.td</code> files above. The generator wrote more than ten times as much C++ as there are declarations. The sections below show pieces of it next to the declaration that each piece came from.</p>
+<p>This build passes at the first try because the repository already holds all the hand-written C++. <a href="#dev-loop">Part 5</a> shows how the work goes when you add an operation yourself.</p>
 <h4>The commands that made the generated C++</h4>
 <p>The <code>ninja</code> command did two different things, one after the other. First it ran the generator <code>mlir-tblgen</code>, once for each <code>.inc</code> file. Then it ran the C++ compiler on the hand-written files, which include the generated ones, and linked the tool.</p>
 <p>You can ask <code>ninja</code> for the generator commands that it ran. <code>ninja -t commands</code> prints all commands of the build. The <code>grep</code> keeps three pieces of each generator command, and <code>paste</code> puts them on one line: the option that says what to generate, the <code>.td</code> input, and the <code>.inc</code> output.</p>
