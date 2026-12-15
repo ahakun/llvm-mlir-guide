@@ -2960,6 +2960,61 @@ output = compiled(next_input)                        # a later inference: run on
 backend = aot_autograd(fw_compiler=_backend)               # the object that has the name turbine_cpu</code></pre></figure>
 <p>This guide did stages 5 to 9 by hand. The hand-written <code>add-relu-e2e.mlir</code> stands for the result of stage 5, in the nnsimple dialect. <code>nnsimple-opt</code> with the pass <code>-nnsimple-lower-to-linalg</code> is stage 6. The tools <code>mlir-opt</code>, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> are stage 7 (levels 3 to 9), and <code>run_kernel.c</code> is stages 8 and 9 (level 10).</p>
 
+<h3>One example: from PyTorch code to nnsimple operations</h3>
+<p>This section follows one small model, the <code>CheckAdd</code> of section 3.5, through the first stages of the table above. PyTorch and torch-mlir are not part of the Setup of this guide. The two outputs below were made one time for this guide, with PyTorch 2.15.0 and torch-mlir 20261101, and are stored as files in the <code>examples</code> folder.</p>
+<h4>Step 1. The PyTorch code</h4>
+<p>The class is the model. The two calls at the end print the results of steps 2 and 3. The script uses <code>torch.export</code>, which records the FX graph when you ask for it, and not at the first inference.</p>
+<figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/nnsimple/check_add_import.py</span></figcaption><pre><code data-lang="text">import torch
+from torch_mlir import fx
+
+
+class CheckAdd(torch.nn.Module):
+    def forward(self, a, b):
+        return torch.relu(a + b)
+
+
+a = torch.zeros(1, 128, dtype=torch.float64)
+b = torch.zeros(1, 128, dtype=torch.float64)
+
+# PyTorch records the operations of forward as an FX graph.
+print(torch.export.export(CheckAdd(), (a, b)).graph)
+
+# torch-mlir imports the FX graph into the torch dialect of MLIR.
+print(fx.export_and_import(CheckAdd(), a, b, output_type="torch", func_name="check_add"))</code></pre></figure>
+<h4>Step 2. PyTorch makes the FX graph</h4>
+<p>This is the first output, stage 3 of the table. PyTorch wrote one node for each operation of <code>forward</code>: <code>aten.add.Tensor</code> for <code>a + b</code>, and <code>aten.relu</code>.</p>
+<figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/nnsimple/check_add.fx.txt</span></figcaption><pre><code data-lang="text">graph():
+    %a : [num_users=1] = placeholder[target=a]
+    %b : [num_users=1] = placeholder[target=b]
+    %add : [num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%a, %b), kwargs = {})
+    %relu : [num_users=1] = call_function[target=torch.ops.aten.relu.default](args = (%add,), kwargs = {})
+    return (relu,)</code></pre></figure>
+<h4>Step 3. torch-mlir makes the torch dialect</h4>
+<p>This is the second output, stage 5 of the table. The importer of torch-mlir wrote one MLIR operation for each node. They are still the PyTorch operations, now in MLIR form:</p>
+<figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/nnsimple/check_add.torch.mlir</span></figcaption><pre><code data-lang="mlir">module {
+  func.func @check_add(%arg0: !torch.vtensor&lt;[1,128],f64&gt;, %arg1: !torch.vtensor&lt;[1,128],f64&gt;) -&gt; !torch.vtensor&lt;[1,128],f64&gt; {
+    %int1 = torch.constant.int 1
+    %0 = torch.aten.add.Tensor %arg0, %arg1, %int1 : !torch.vtensor&lt;[1,128],f64&gt;, !torch.vtensor&lt;[1,128],f64&gt;, !torch.int -&gt; !torch.vtensor&lt;[1,128],f64&gt;
+    %1 = torch.aten.relu %0 : !torch.vtensor&lt;[1,128],f64&gt; -&gt; !torch.vtensor&lt;[1,128],f64&gt;
+    return %1 : !torch.vtensor&lt;[1,128],f64&gt;
+  }
+}</code></pre></figure>
+<h4>Step 4. A pass makes the nnsimple dialect</h4>
+<p>This is the pass that nobody wrote: it converts <code>torch</code> operations to nnsimple operations. Its result would be the function below. The repository has it, written by hand, in a test file (section 3.5):</p>
+<figure class="code repo"><figcaption><span class="badge">nnsimple repo</span><span class="where">test/NNSimple/nnsimple-fuse-test.mlir, lines 5-9</span></figcaption><pre><code data-lang="mlir">func.func @check_add(%arg0: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, %arg1: !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; {
+    %0 = nnsimple.add %arg0, %arg1 : (!nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;, !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;) -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
+    %1 = nnsimple.relu %0 : !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt; -&gt; !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
+    return %1 : !nnsimple.tensor&lt;f64, [1, 128], NCHW&gt;
+}</code></pre></figure>
+<p>The pass would have one conversion pattern for each of the two operations, and a type converter. They are the same kind of code as in section 3.10:</p>
+<table class="wrapfirst">
+  <tr><th>In the torch dialect</th><th>In the nnsimple dialect</th><th>What the pass must do</th></tr>
+  <tr><td><code>torch.aten.<wbr>add.Tensor %arg0, %arg1, %int1</code></td><td><code>nnsimple.add %arg0, %arg1</code>, the class <code>AddOp</code></td><td>Check that the third operand is the constant 1, and then replace the operation. In PyTorch, an add can multiply the second input by this number. <code>nnsimple.add</code> cannot.</td></tr>
+  <tr><td><code>torch.aten.relu %0</code></td><td><code>nnsimple.relu %0</code>, the class <code>ReluOp</code></td><td>Replace the operation.</td></tr>
+  <tr><td><code>!torch.vtensor&lt;<wbr>[1,128],f64&gt;</code></td><td><code>!nnsimple.tensor&lt;<wbr>f64, [1, 128], NCHW&gt;</code></td><td>Convert the type, and choose a layout. The <code>torch</code> type has no layout, and the nnsimple type must have one.</td></tr>
+</table>
+<p>After step 4 the IR is nnsimple, and the rest of this guide applies to it: <code>-canonicalize</code>, the fusion pass, the lowering to <code>linalg</code>, and the levels of Part 4.</p>
+
 <h3>Ten wrong ideas, and the right ones</h3>
 <table class="wrapfirst">
   <tr><th>Wrong idea</th><th>What is true</th><th>You saw it in</th></tr>
