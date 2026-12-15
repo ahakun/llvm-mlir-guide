@@ -2807,7 +2807,7 @@ int main(void) {
 <h3>Who owns each step</h3>
 <table class="wrapfirst">
   <tr><th>Step</th><th>Tool</th><th>Code that does the work</th><th>Written by</th></tr>
-  <tr><td>Text → level 1</td><td><code>nnsimple-opt</code></td><td>Generated parser, hand-written verifier</td><td>nnsimple author, on the MLIR engine</td></tr>
+  <tr><td>The parser reads the <code>.mlir</code> file and creates nnsimple operations in the memory of the <code>nnsimple-opt</code> process (level 1)</td><td><code>nnsimple-opt</code></td><td>Generated parser, hand-written verifier</td><td>nnsimple author, on the MLIR engine</td></tr>
   <tr><td>1 → 2</td><td><code>nnsimple-opt</code></td><td>The fusion pass and the lowering patterns</td><td>nnsimple author</td></tr>
   <tr><td>2 → 6</td><td><code>mlir-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
   <tr><td>6 → 7</td><td><code>mlir-translate</code></td><td>The export of the <code>llvm</code> dialect</td><td>MLIR</td></tr>
