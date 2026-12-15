@@ -222,7 +222,7 @@ STEPS = [
     ]),
     ("ladder-run", [
         "llc -filetype=obj out/kernel.8_O2.ll -o out/kernel.o",
-        f"clang {M}/run_kernel.c out/kernel.o -o out/run_kernel",
+        f"clang ../llvm-mlir-guide/{M}/run_kernel.c out/kernel.o -o out/run_kernel",
         "./out/run_kernel",
     ]),
     ("ladder-one-line", [
