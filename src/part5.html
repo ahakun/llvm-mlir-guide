@@ -232,10 +232,3 @@ backend = aot_autograd(fw_compiler=_backend)               # the object that has
   <tr><td><a href="https://mlir.llvm.org/docs/Bufferization/">Bufferization</a></td><td>Level 3 of Part 4.</td></tr>
   <tr><td><a href="https://mlir.llvm.org/docs/TargetLLVMIR/">LLVM IR target</a></td><td>Levels 6 and 7 of Part 4, and the record that a memref becomes.</td></tr>
 </table>
-
-<h3>How this guide was made</h3>
-<ul>
-  <li>Two research reports were the starting material, one from GPT-6 Sol and one from Gemini 4 Hydrogen. A third run, with Claude Opus 5.5, ended without a report. It left saved copies of the official documentation pages. The two quotations, and the descriptions of block arguments, canonicalization and the memref record, were checked against those copies.</li>
-  <li>The reports agreed on the main story. Two things were changed. Their snippets from the repository had wrong line numbers in places, so every repository block here is read from the file again when the page is built, and the build stops if the first line is not the expected one. Their lower MLIR levels were written from memory, so they were replaced by real output of the tools.</li>
-  <li>Every command in the guide was run with LLVM, MLIR and clang 22.1.8, and the nnsimple tool was built against the same version. The repository does not name its LLVM version. Version 22 was the release line of that time, and the code builds with it without a change.</li>
-</ul>
