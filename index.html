@@ -118,12 +118,13 @@ svg.diagram line { stroke: #1f2328; stroke-width: 1.5; }
 <p>The whole guide uses one version of the tools: LLVM, MLIR and clang 22.1.8. This section says where the guide comes from, what is installed, and gives the one line that your terminal needs before any command of the guide.</p>
 
 <h3>Where the guide and the example come from</h3>
-<p>The guide is a git repository: this page, its sources, the example files and the two scripts. It is a private repository on GitHub, so you must be logged in to GitHub as its owner, or as someone that the owner invited. The example dialect of Parts 3 and 4 is a public repository. The commands of the guide expect the two folders next to each other:</p>
+<p>The guide is a git repository: this page, its sources, the example files and the two scripts. You are reading this page, so you already have that repository on your machine. It is the folder that holds this <code>index.html</code>. In this guide, <b>the guide folder</b> means that folder.</p>
+<p>The example dialect of Parts 3 and 4 is a second repository, which is public. You do not have it yet. Open a terminal in the guide folder and clone it next to the guide folder:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">git clone https://github.com/moshehoori/nnsimple-exercises ../nnsimple-exercises</span></pre></div>
+<p>The commands of the guide use the two folder names <code>llvm-mlir-guide</code> and <code>nnsimple-exercises</code>, and expect the folders next to each other. On the machine where the guide was written, they are <code>~/llvm-learning/llvm-mlir-guide</code> and <code>~/llvm-learning/nnsimple-exercises</code>.</p>
+<p>For the day you set up another machine: first get the guide itself, with the commands below, and then open <code>index.html</code> from the new folder in a browser. The guide is a private repository on GitHub, so you must be logged in to GitHub as its owner, or as someone that the owner invited.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mkdir -p ~/llvm-learning &amp;&amp; cd ~/llvm-learning</span>
-<span class="prompt">$ </span><span class="line">git clone https://github.com/ahakun/llvm-mlir-guide</span>
-<span class="prompt">$ </span><span class="line">git clone https://github.com/moshehoori/nnsimple-exercises</span>
-<span class="prompt">$ </span><span class="line">cd llvm-mlir-guide</span></pre></div>
-<p>Then open <code>index.html</code> in a browser. That is this page. The names of the two folders do not matter, only that they are next to each other. In this guide, <b>the guide folder</b> means the folder that holds <code>index.html</code>. On the machine where the guide was written, the two folders are <code>~/llvm-learning/llvm-mlir-guide</code> and <code>~/llvm-learning/nnsimple-exercises</code>.</p>
+<span class="prompt">$ </span><span class="line">git clone https://github.com/ahakun/llvm-mlir-guide</span></pre></div>
 <p>The guide was made with commit <code>dde6d73</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later.</p>
 
 <h3>What is installed on this machine</h3>
