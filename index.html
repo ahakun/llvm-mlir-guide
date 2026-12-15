@@ -2471,7 +2471,7 @@ module {
     <div class="panel">
       <h4>Level 7 — LLVM IR</h4>
       <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.7.ll, lines 36-86</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="llvm">42:                                               ; preds = %77, %14
-  %43 = phi i64 [ %78, %77 ], [ 0, %14 ]  ; counter of the outer loop: 0 from the entry block, %78 (counter + 1) from block 77
+  %43 = phi i64 [ %78, %77 ], [ 0, %14 ]  ; counter of the outer loop: 0 from the entry block (%14, which has no label), %78 (counter + 1) from block 77
   %44 = icmp slt i64 %43, 1
   br i1 %44, label %45, label %79
 

@@ -91,7 +91,7 @@
     <div class="panel">
       <h4>Level 7 — LLVM IR</h4>
       {{file:out/kernel.7.ll|lines=36-86|expect=42:
-|note2=counter of the outer loop: 0 from the entry block, %78 (counter + 1) from block 77
+|note2=counter of the outer loop: 0 from the entry block (%14, which has no label), %78 (counter + 1) from block 77
 |note10=counter of the inner loop: 0 from block 45, %76 (counter + 1) from block 49}}
       <p>The same program, one for one, in the syntax of Part 1. Block arguments became <code>phi</code>. This is the hand-over: MLIR's work is done, and everything from here is plain LLVM.</p>
       <details><summary>The full file</summary>{{file:out/kernel.7.ll}}</details>
