@@ -187,21 +187,21 @@ Ubuntu LLVM version 22.1.8
 <p>The reason for a shared IR is arithmetic. With 4 languages and 3 CPUs you need 12 direct converters. With a shared IR you need 4 frontends and 3 backends, and all the languages share one optimizer.</p>
 <svg class="diagram" viewBox="0 0 780 216" width="780" height="216" role="img" aria-label="Four frontends produce LLVM IR; three backends consume it">
   <defs><marker id="tip" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#1f2328"/></marker></defs>
-  <rect x="6" y="8" width="230" height="38" rx="7"/><text x="18" y="32">C and C++, through clang</text>
-  <rect x="6" y="60" width="230" height="38" rx="7"/><text x="18" y="84">Rust, through rustc</text>
-  <rect x="6" y="112" width="230" height="38" rx="7"/><text x="18" y="136">Your own program (section 1.7)</text>
-  <rect x="6" y="164" width="230" height="38" rx="7"/><text x="18" y="188">MLIR dialects (Parts 2 to 4)</text>
-  <rect class="ir" x="320" y="62" width="150" height="86" rx="9"/><text x="358" y="101" font-weight="700">LLVM IR</text><text x="341" y="121">+ the optimizer</text>
+  <rect x="6" y="8" width="284" height="38" rx="7"/><text x="18" y="32">C and C++, through clang</text>
+  <rect x="6" y="60" width="284" height="38" rx="7"/><text x="18" y="84">Rust, through rustc</text>
+  <rect x="6" y="112" width="284" height="38" rx="7"/><text x="18" y="136">Your own program (using LLVM IRBuilder)</text>
+  <rect x="6" y="164" width="284" height="38" rx="7"/><text x="18" y="188">mlir-translate (Parts 2 to 4)</text>
+  <rect class="ir" x="350" y="62" width="150" height="86" rx="9"/><text x="388" y="101" font-weight="700">LLVM IR</text><text x="371" y="121">+ the optimizer</text>
   <rect x="560" y="26" width="210" height="38" rx="7"/><text x="572" y="50">x86-64 machine code</text>
   <rect x="560" y="86" width="210" height="38" rx="7"/><text x="572" y="110">AArch64 machine code</text>
   <rect x="560" y="146" width="210" height="38" rx="7"/><text x="572" y="170">RISC-V machine code</text>
-  <line x1="236" y1="27" x2="320" y2="78" marker-end="url(#tip)"/>
-  <line x1="236" y1="79" x2="320" y2="96" marker-end="url(#tip)"/>
-  <line x1="236" y1="131" x2="320" y2="114" marker-end="url(#tip)"/>
-  <line x1="236" y1="183" x2="320" y2="132" marker-end="url(#tip)"/>
-  <line x1="470" y1="88" x2="560" y2="45" marker-end="url(#tip)"/>
-  <line x1="470" y1="105" x2="560" y2="105" marker-end="url(#tip)"/>
-  <line x1="470" y1="122" x2="560" y2="165" marker-end="url(#tip)"/>
+  <line x1="290" y1="27" x2="350" y2="78" marker-end="url(#tip)"/>
+  <line x1="290" y1="79" x2="350" y2="96" marker-end="url(#tip)"/>
+  <line x1="290" y1="131" x2="350" y2="114" marker-end="url(#tip)"/>
+  <line x1="290" y1="183" x2="350" y2="132" marker-end="url(#tip)"/>
+  <line x1="500" y1="88" x2="560" y2="45" marker-end="url(#tip)"/>
+  <line x1="500" y1="105" x2="560" y2="105" marker-end="url(#tip)"/>
+  <line x1="500" y1="122" x2="560" y2="165" marker-end="url(#tip)"/>
 </svg>
 <p>You will see both halves of this drawing for real. In Part 1 one short C++ program becomes a frontend, and its output becomes code for all three CPUs.</p>
 
