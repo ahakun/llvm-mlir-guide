@@ -189,7 +189,7 @@ Ubuntu LLVM version 22.1.8
   <defs><marker id="tip" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#1f2328"/></marker></defs>
   <rect x="6" y="8" width="230" height="38" rx="7"/><text x="18" y="32">C and C++, through clang</text>
   <rect x="6" y="60" width="230" height="38" rx="7"/><text x="18" y="84">Rust, through rustc</text>
-  <rect x="6" y="112" width="230" height="38" rx="7"/><text x="18" y="136">Your own frontend (Part 1)</text>
+  <rect x="6" y="112" width="230" height="38" rx="7"/><text x="18" y="136">Your own program (section 1.7)</text>
   <rect x="6" y="164" width="230" height="38" rx="7"/><text x="18" y="188">MLIR dialects (Parts 2 to 4)</text>
   <rect class="ir" x="320" y="62" width="150" height="86" rx="9"/><text x="358" y="101" font-weight="700">LLVM IR</text><text x="341" y="121">+ the optimizer</text>
   <rect x="560" y="26" width="210" height="38" rx="7"/><text x="572" y="50">x86-64 machine code</text>
@@ -591,7 +591,7 @@ define dso_local range(i32 0, -2147483648) i32 @sum_relu(i32 noundef %0, i32 nou
   <tr><td>How</td><td><code>clang</code> reads C, then calls the LLVM library</td><td>Your <code>main</code> calls the LLVM library</td></tr>
   <tr><td>What uses the IR</td><td><code>opt</code>, <code>llc</code>, <code>lli</code></td><td>The same tools. Here: <code>llc</code></td></tr>
 </table>
-<p><b>Why do this?</b> Because each compiler that is not <code>clang</code> uses LLVM in this way: its own code reads its own language, and then it calls these functions. In the drawing of Part 0, this section is the box “Your own frontend”. MLIR is one more box in that drawing, and it does the same: the step that turns MLIR into LLVM IR in Part 4 is C++ code that calls this same builder.</p>
+<p><b>Why do this?</b> Because each compiler that is not <code>clang</code> uses LLVM in this way: its own code reads its own language, and then it calls these functions. In the drawing of Part 0, this section is the box “Your own program”. MLIR is one more box in that drawing, and it does the same: the step that turns MLIR into LLVM IR in Part 4 is C++ code that calls this same builder.</p>
 <p>Read the program. The comment above each call shows the line of IR that the call makes:</p>
 <figure class="code example"><figcaption><span class="badge">example file</span><span class="where">examples/llvm/build_ir.cpp</span></figcaption><pre><code data-lang="cpp">#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/LLVMContext.h"

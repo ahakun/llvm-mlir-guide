@@ -215,7 +215,7 @@
   <tr><td>How</td><td><code>clang</code> reads C, then calls the LLVM library</td><td>Your <code>main</code> calls the LLVM library</td></tr>
   <tr><td>What uses the IR</td><td><code>opt</code>, <code>llc</code>, <code>lli</code></td><td>The same tools. Here: <code>llc</code></td></tr>
 </table>
-<p><b>Why do this?</b> Because each compiler that is not <code>clang</code> uses LLVM in this way: its own code reads its own language, and then it calls these functions. In the drawing of Part 0, this section is the box “Your own frontend”. MLIR is one more box in that drawing, and it does the same: the step that turns MLIR into LLVM IR in Part 4 is C++ code that calls this same builder.</p>
+<p><b>Why do this?</b> Because each compiler that is not <code>clang</code> uses LLVM in this way: its own code reads its own language, and then it calls these functions. In the drawing of Part 0, this section is the box “Your own program”. MLIR is one more box in that drawing, and it does the same: the step that turns MLIR into LLVM IR in Part 4 is C++ code that calls this same builder.</p>
 <p>Read the program. The comment above each call shows the line of IR that the call makes:</p>
 {{file:examples/llvm/build_ir.cpp}}
 <table class="wrapfirst">
