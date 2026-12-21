@@ -219,7 +219,7 @@ Ubuntu LLVM version 22.1.8
   <tr><td><code>clang</code></td><td>C or C++ → LLVM IR → machine code</td><td>The C frontend. It is also a driver: it runs the optimizer, the backend and the linker for you.</td></tr>
   <tr><td><code>opt</code></td><td>LLVM IR → LLVM IR</td><td>Runs the optimizer steps (“passes”) that you name.</td></tr>
   <tr><td><code>llc</code></td><td>LLVM IR → assembly or object file</td><td>Runs a backend.</td></tr>
-  <tr><td><code>lli</code></td><td>LLVM IR → runs it</td><td>Executes IR directly, without a separate compile step.</td></tr>
+  <tr><td><code>lli</code></td><td>LLVM IR → runs it</td><td>Compiles the IR in memory and runs it, in one step. It writes no file.</td></tr>
   <tr><td><code>llvm-as</code>, <code>llvm-dis</code></td><td><code>.ll</code> ↔ <code>.bc</code></td><td>Convert between the text form and the binary form.</td></tr>
   <tr><td><code>llvm-link</code></td><td>several IR files → one</td><td>Joins IR files.</td></tr>
   <tr><td><code>llvm-config</code></td><td>prints compiler flags</td><td>Tells your build how to compile and link against the LLVM libraries, like <code>pkg-config</code>.</td></tr>
