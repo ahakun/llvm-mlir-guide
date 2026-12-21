@@ -123,7 +123,7 @@ svg.diagram line { stroke: #1f2328; stroke-width: 1.5; }
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">cd ~/llvm-learning</span>
 <span class="prompt">$ </span><span class="line">git clone https://github.com/moshehoori/nnsimple-exercises</span></pre></div>
 <p>The commands of the guide use the two folder names <code>llvm-mlir-guide</code> and <code>nnsimple-exercises</code>, and expect the folders next to each other. On the machine where the guide was written, they are <code>~/llvm-learning/llvm-mlir-guide</code> and <code>~/llvm-learning/nnsimple-exercises</code>.</p>
-<p>The guide was made with commit <code>dde6d73</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later.</p>
+<p>The guide was made with commit <code>dde6d73</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later. One line is different: section 3.1 turns on one line of <code>main()</code> before the build.</p>
 
 <h3>What is installed on this machine</h3>
 <p>The package source of this machine, for Ubuntu 24.04, stops at version 20. So the packages of version 22 come from the package repository of the LLVM project, <code>apt.llvm.org</code>. These commands added that repository and installed the packages. They are already done here. They are shown as a record, and for the day you set up another machine. <code>noble</code> in the second command is the name of Ubuntu 24.04.</p>
@@ -985,7 +985,7 @@ config.test_exec_root = os.path.join(os.path.dirname(__file__), "..", "..", "out
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-- Testing: 1 tests, 1 workers --
 PASS: guide-examples :: fold_test.mlir (1 of 1)
 
-Testing Time: 0.07s
+Testing Time: 0.08s
 
 Total Discovered Tests: 1
   Passed: 1 (100.00%)
@@ -1229,7 +1229,13 @@ target_link_libraries(nnsimple-opt PRIVATE ${LIBS})
 mlir_check_all_link_libraries(nnsimple-opt)</code></pre></figure>
 <h4>Build it</h4>
 <p>As before, the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. The build takes <code>clang</code> from there.</p>
-<p>The first command prepares a build folder inside <code>out/</code>, so the repository stays untouched. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
+<p>First, one change in your clone of the repository. The <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">sed -i 's|^  // registerAllDialects(registry);|  registerAllDialects(registry);|' ../nnsimple-exercises/nnsimple-opt/nnsimple-opt.cpp</span>
+<span class="prompt">$ </span><span class="line">git -C ../nnsimple-exercises diff -U0 nnsimple-opt/nnsimple-opt.cpp | grep '^[-+] '</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-  // registerAllDialects(registry);
++  registerAllDialects(registry);</code></pre></figure>
+<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does. This is the only change that the guide makes in the repository.</p>
+<p>The first command prepares a build folder inside <code>out/</code>, so the build writes nothing into the repository. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">cmake -G Ninja -S ../nnsimple-exercises -B out/nnsimple-build -DMLIR_DIR=/usr/lib/llvm-22/lib/cmake/mlir -DLLVM_DIR=/usr/lib/llvm-22/lib/cmake/llvm -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++</span>
 <span class="prompt">$ </span><span class="line">ninja -C out/nnsimple-build nnsimple-opt</span></pre></div>
 <p>This is what the build made: the library, the executable, and the generated <code>.inc</code> files. The last number is the line count of the generated files together.</p>
@@ -1585,7 +1591,7 @@ public:
   <li><b>No pass</b> (this section): it reads the text, builds the operations in memory, checks them, and prints the same IR again.</li>
   <li><b>With a pass</b> (sections 3.7 to 3.10): it changes the IR in memory before it prints. For example, the fuse pass turns <code>nnsimple.add</code> plus <code>nnsimple.relu</code> into one <code>nnsimple.fused_add_relu</code>, and the lowering pass replaces the nnsimple operations by <code>linalg</code> and <code>tensor</code> operations.</li>
 </ul>
-<p>The output is MLIR in each case, also after the lowering: it only uses other dialects. The step from MLIR to LLVM IR comes later. Other tools do it (<code>mlir-opt</code> passes and <code>mlir-translate</code>), and Part 4 shows them.</p>
+<p>The output is MLIR in each case, also after the lowering: it only uses other dialects. The way down from there to LLVM IR comes in Part 4. First more passes, which ship with MLIR and which this same tool runs. Then <code>mlir-translate</code>.</p>
 <p>So the C++ code, generated or hand-written, does not create the IR out of nothing, as our program did in section 1.7. The IR comes from the <code>.mlir</code> file. The generated C++ is what lets the tool read that file, hold its nnsimple operations and types in memory, and print them again. The hand-written C++ of the next sections checks the IR and changes it.</p>
 <p>The plain <code>mlir-opt</code> does not have this C++, and it rejects such a file at the first nnsimple type:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt ../nnsimple-exercises/test/NNSimple/nnsimple-fuse-test.mlir; echo "exit code: $?"</span></pre></div>
@@ -2103,12 +2109,16 @@ module {
   // Add the following to include *all* MLIR Core dialects, or selectively
   // include what you need like above. You only need to register dialects that
   // will be *parsed* by the tool, not the one generated
-  // registerAllDialects(registry);
+  registerAllDialects(registry);
 
   return mlir::asMainReturnCode(
       mlir::MlirOptMain(argc, argv, "NNSimple optimizer driver\n", registry));
 }</code></pre></figure>
-<p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
+<p>This is the file after the change of section 3.1: the line <code>registerAllDialects(registry);</code> is a comment in the repository.</p>
+<p>Register the passes, register the dialects, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
+<p><code>registerAllPasses()</code> runs nothing. It puts every pass that ships with MLIR into a table, under the name of its flag. <code>MlirOptMain</code> then runs only the passes that you name on the command line.</p>
+<p><code>registry.insert&lt;…&gt;</code> lists the dialects that the files of Part 3 use: nnsimple and four that ship with MLIR. <code>registerAllDialects(registry)</code> adds all the dialects that ship with MLIR. It also registers what some passes need to know about the operations of those dialects. One such pass is the bufferization pass of Part 4. Without the line, that pass stops with the error “op was not bufferized”.</p>
+<div class="box key"><span class="tag">Our own version of mlir-opt</span><p><code>MlirOptMain</code> is not the program <code>mlir-opt</code>. It is a library function, and each tool has its own <code>main()</code> that calls it. The <code>main()</code> of <code>mlir-opt</code> is made in the same way: it registers all the passes and all the dialects, and it calls <code>MlirOptMain</code>. So <code>nnsimple-opt</code> is our own version of <code>mlir-opt</code>, with one dialect and three flags more. It never starts <code>mlir-opt</code>.</p></div>
 <div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment. These pieces are called hooks.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
 <h4>How MLIR finds your code, and what runs it</h4>
 <table class="wrapfirst">
@@ -2155,7 +2165,7 @@ module {
 
 <h2 id="part4">Part 4 — Together: one computation from top to bottom</h2>
 <p>Now the whole line from Part 0, with one computation: add two tensors of shape 1 by 3, then relu. Click a level on the left, or use the buttons, and watch what each step adds and what it throws away.</p>
-<p>Every level is real output on this machine. <code>nnsimple-opt</code>, which Part 3 built, does the first step. The MLIR and LLVM tools do the rest.</p>
+<p>Every level is real output on this machine. <code>nnsimple-opt</code>, which Part 3 built, does all the MLIR steps, down to level 6. The first step uses its own two passes, and the next steps use passes that ship with MLIR. <code>mlir-translate</code> and the LLVM tools do the rest.</p>
 <div class="box"><span class="tag">Before you type</span><p>The terminal has the <code>PATH</code> line of the <a href="#setup">Setup</a> section, and you ran the “Build it” commands of section 3.1, so that <code>out/nnsimple-build/bin/nnsimple-opt</code> exists.</p></div>
 
 <div class="ladder">
@@ -2163,13 +2173,13 @@ module {
     <button type="button"><b>1. nnsimple</b><span>tensors with a layout</span></button>
     <div class="via">nnsimple-opt<br>fuse, then lower</div>
     <button type="button"><b>2. linalg on tensors</b><span>“for every element”</span></button>
-    <div class="via">mlir-opt<br>--one-shot-bufferize</div>
+    <div class="via">nnsimple-opt<br>--one-shot-bufferize</div>
     <button type="button"><b>3. linalg on buffers</b><span>memory appears</span></button>
-    <div class="via">mlir-opt<br>--convert-linalg-to-loops</div>
+    <div class="via">nnsimple-opt<br>--convert-linalg-to-loops</div>
     <button type="button"><b>4. Loops</b><span>scf, load, store</span></button>
-    <div class="via">mlir-opt<br>--convert-scf-to-cf</div>
+    <div class="via">nnsimple-opt<br>--convert-scf-to-cf</div>
     <button type="button"><b>5. Branches</b><span>cf, block arguments</span></button>
-    <div class="via">mlir-opt<br>--convert-…-to-llvm</div>
+    <div class="via">nnsimple-opt<br>--convert-…-to-llvm</div>
     <button type="button"><b>6. llvm dialect</b><span>pointers and integers</span></button>
     <div class="via">mlir-translate<br>--mlir-to-llvmir</div>
     <button type="button"><b>7. LLVM IR</b><span>MLIR ends here</span></button>
@@ -2195,7 +2205,7 @@ module {
     return %out : !nnsimple.tensor&lt;f32, [1, 3], NCHW&gt;
 }</code></pre></figure>
       <p>A person wrote this file by hand. In a real compiler, an importer such as torch-mlir makes <code>torch</code> operations from a PyTorch model, and a pass converts them to nnsimple operations (section 3.5).</p>
-      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> and <code>mlir-opt</code> are C++ programs that read <code>.mlir</code> text, run a pass on it, and print the result as text again. They make the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
+      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> is a C++ program that reads <code>.mlir</code> text, runs a pass on it, and prints the result as text again. It makes the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
       <p>Two operations, and each says what it does. The type holds the element type, the shape and the layout <code>NCHW</code>. A rule such as “an add followed by a relu can be one operation” is easy to write here. That rule is the pass of section 3.9. Run it:</p>
       <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -nnsimple-fuse-add-relu out/kernel.1_nnsimple.mlir -o out/kernel.1b_fused.mlir</span></pre></div>
       <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">out/kernel.1b_fused.mlir</span></figcaption><pre><code data-lang="mlir">module {
@@ -2227,8 +2237,8 @@ module {
 }</code></pre></figure>
       <p>The words “add” and “relu” are gone as operation names, and so is the layout. One <code>linalg.generic</code> says: go over all positions of the inputs in parallel, and for each one run the body. The body works on single numbers: <code>arith.addf</code>, then <code>arith.maximumf</code> with zero. <code>#map</code> is a name for the rule “position (d0, d1) of the loop is position (d0, d1) of the tensor”. It is used three times: for the two inputs and for the output.</p>
       <p>The data is still a <code>tensor</code>: a value with no address. <code>tensor.empty</code> does not allocate memory. It only gives the result a shape.</p>
-      <p><b>Step down:</b></p>
-      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt --one-shot-bufferize="bufferize-function-boundaries" out/kernel.2_linalg.mlir -o out/kernel.3_buffers.mlir</span></pre></div>
+      <p><b>Step down:</b> from here to level 6, the passes ship with MLIR. The tool is still <code>nnsimple-opt</code>: its <code>main()</code> registered these passes and their dialects (section 3.11).</p>
+      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt --one-shot-bufferize="bufferize-function-boundaries" out/kernel.2_linalg.mlir -o out/kernel.3_buffers.mlir</span></pre></div>
     </div>
 
     <div class="panel">
@@ -2252,7 +2262,7 @@ module {
       <p>How does the result <code>%1</code> get into <code>%alloc</code>? There is no store line. <code>outs(%alloc …)</code> names the buffer for the results, and <code>linalg.yield %1</code> means “<code>%1</code> is the value for this position of the output”. So <code>linalg.generic</code> itself puts each <code>%1</code> into <code>%alloc</code>. At level 4 this becomes a line of its own, <code>memref.store</code>.</p>
       <p>The pass decided where the result lives. That decision could not be made at level 1 or 2, because values there have no location.</p>
       <p><b>Step down:</b></p>
-      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt --convert-linalg-to-loops out/kernel.3_buffers.mlir -o out/kernel.4_loops.mlir</span></pre></div>
+      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt --convert-linalg-to-loops out/kernel.3_buffers.mlir -o out/kernel.4_loops.mlir</span></pre></div>
     </div>
 
     <div class="panel">
@@ -2278,7 +2288,7 @@ module {
 }</code></pre></figure>
       <p>The “for every element” became two real loops, one for each dimension (1 and 3). The body loads two numbers, computes, and stores one. What is lost: the fact that this was one element-wise operation over whole arrays.</p>
       <p><b>Step down:</b></p>
-      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt --convert-scf-to-cf out/kernel.4_loops.mlir -o out/kernel.5_branches.mlir</span></pre></div>
+      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt --convert-scf-to-cf out/kernel.4_loops.mlir -o out/kernel.5_branches.mlir</span></pre></div>
     </div>
 
     <div class="panel">
@@ -2316,7 +2326,7 @@ module {
 }</code></pre></figure>
       <p>Each loop became blocks and branches, as in section 2.6. The loop counters are block arguments (<code>^bb1(%0: index)</code>, <code>^bb3(%2: index)</code>). What is lost: the loop as a single thing.</p>
       <p><b>Step down:</b> four conversion passes and the clean-up pass, one for each dialect that is still in use.</p>
-      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">mlir-opt --finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm --convert-cf-to-llvm --reconcile-unrealized-casts out/kernel.5_branches.mlir -o out/kernel.6_llvm_dialect.mlir</span></pre></div>
+      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt --finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm --convert-cf-to-llvm --reconcile-unrealized-casts out/kernel.5_branches.mlir -o out/kernel.6_llvm_dialect.mlir</span></pre></div>
     </div>
 
     <div class="panel">
@@ -2786,8 +2796,12 @@ int main(void) {
 </div>
 
 <h3>The same trip as one command</h3>
-<p>The steps from level 1 to level 9 are separate tools that read and write text. So they connect with pipes. <code>-nnsimple-pipeline</code> is the pipeline of section 3.9: the fusion and the lowering in one go.</p>
-<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -nnsimple-pipeline out/kernel.1_nnsimple.mlir | mlir-opt --one-shot-bufferize="bufferize-function-boundaries" --convert-linalg-to-loops --convert-scf-to-cf --finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm --convert-cf-to-llvm --reconcile-unrealized-casts | mlir-translate --mlir-to-llvmir | opt -O2 | llc -o out/kernel.pipe.s</span>
+<p>A tool runs the passes that you name, in the order of the flags. So one run of <code>nnsimple-opt</code> can do all the steps from level 1 to level 6. The IR stays in the memory of the process between the passes, and only the last result is printed:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -nnsimple-fuse-add-relu -nnsimple-lower-to-linalg --one-shot-bufferize="bufferize-function-boundaries" --convert-linalg-to-loops --convert-scf-to-cf --finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm --convert-cf-to-llvm --reconcile-unrealized-casts out/kernel.1_nnsimple.mlir -o out/kernel.one_run.mlir</span>
+<span class="prompt">$ </span><span class="line">cmp out/kernel.one_run.mlir out/kernel.6_llvm_dialect.mlir &amp;&amp; echo "same file as level 6 of the step-by-step run"</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">same file as level 6 of the step-by-step run</code></pre></figure>
+<p>The steps from level 6 to level 9 are separate tools that read and write text. So they connect with pipes. <code>-nnsimple-pipeline</code> is the pipeline of section 3.9: the fusion and the lowering under one name.</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">out/nnsimple-build/bin/nnsimple-opt -nnsimple-pipeline --one-shot-bufferize="bufferize-function-boundaries" --convert-linalg-to-loops --convert-scf-to-cf --finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm --convert-cf-to-llvm --reconcile-unrealized-casts out/kernel.1_nnsimple.mlir | mlir-translate --mlir-to-llvmir | opt -O2 | llc -o out/kernel.pipe.s</span>
 <span class="prompt">$ </span><span class="line">cmp out/kernel.pipe.s out/kernel.9_x86.s &amp;&amp; echo "same assembly as the step-by-step run"</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">same assembly as the step-by-step run</code></pre></figure>
 
@@ -2809,12 +2823,12 @@ int main(void) {
   <tr><th>Step</th><th>Tool</th><th>Code that does the work</th><th>Written by</th></tr>
   <tr><td>The parser reads the <code>.mlir</code> file and creates nnsimple operations in the memory of the <code>nnsimple-opt</code> process (level 1)</td><td><code>nnsimple-opt</code></td><td>Generated parser, hand-written verifier</td><td>nnsimple author, on the MLIR engine</td></tr>
   <tr><td>1 → 2</td><td><code>nnsimple-opt</code></td><td>The fusion pass and the lowering patterns</td><td>nnsimple author</td></tr>
-  <tr><td>2 → 6</td><td><code>mlir-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
+  <tr><td>2 → 6</td><td><code>nnsimple-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
   <tr><td>6 → 7</td><td><code>mlir-translate</code></td><td>The export of the <code>llvm</code> dialect</td><td>MLIR</td></tr>
   <tr><td>7 → 8</td><td><code>opt</code></td><td>The optimizer passes</td><td>LLVM</td></tr>
   <tr><td>8 → 9</td><td><code>llc</code></td><td>The x86-64 backend</td><td>LLVM</td></tr>
 </table>
-<p>To get from “add two tensors and relu” to machine code, the author of the dialect wrote the top two rows. Everything else already existed.</p>
+<p>To get from “add two tensors and relu” to machine code, the author of the dialect wrote the top two rows. Everything else already existed. The third row runs in the tool of the author, but its code ships with MLIR: <code>main()</code> only registers it.</p>
 
 <details class="quiz"><summary>Check yourself</summary>
 <ol>
@@ -2905,7 +2919,7 @@ int main(void) {
 <table class="wrapfirst">
   <tr><th>File</th><th>The tool that makes it</th><th>Level</th></tr>
   <tr><td><code>out/kernel.1b_fused.mlir</code><br><code>out/kernel.2_linalg.mlir</code></td><td><code>nnsimple-opt</code></td><td>1 and 2</td></tr>
-  <tr><td><code>out/kernel.3_buffers.mlir</code><br><code>out/kernel.4_loops.mlir</code><br><code>out/kernel.5_branches.mlir</code><br><code>out/kernel.6_llvm_dialect.mlir</code></td><td><code>mlir-opt</code></td><td>3 to 6</td></tr>
+  <tr><td><code>out/kernel.3_buffers.mlir</code><br><code>out/kernel.4_loops.mlir</code><br><code>out/kernel.5_branches.mlir</code><br><code>out/kernel.6_llvm_dialect.mlir</code></td><td><code>nnsimple-opt</code>, with passes that ship with MLIR</td><td>3 to 6</td></tr>
   <tr><td><code>out/kernel.7.ll</code></td><td><code>mlir-translate</code></td><td>7</td></tr>
   <tr><td><code>out/kernel.8_O2.ll</code></td><td><code>opt</code></td><td>8</td></tr>
   <tr><td><code>out/kernel.9_x86.s</code></td><td><code>llc</code></td><td>9</td></tr>
@@ -2957,7 +2971,7 @@ output = compiled(next_input)                        # a later inference: run on
     return make_boxed_func(call_func)
 
 backend = aot_autograd(fw_compiler=_backend)               # the object that has the name turbine_cpu</code></pre></figure>
-<p>This guide did stages 5 to 9 by hand. The hand-written <code>add-relu-e2e.mlir</code> stands for the result of stage 5, in the nnsimple dialect. <code>nnsimple-opt</code> with the pass <code>-nnsimple-lower-to-linalg</code> is stage 6. The tools <code>mlir-opt</code>, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> are stage 7 (levels 3 to 9), and <code>run_kernel.c</code> is stages 8 and 9 (level 10).</p>
+<p>This guide did stages 5 to 9 by hand. The hand-written <code>add-relu-e2e.mlir</code> stands for the result of stage 5, in the nnsimple dialect. <code>nnsimple-opt</code> with the pass <code>-nnsimple-lower-to-linalg</code> is stage 6. <code>nnsimple-opt</code> with the passes that ship with MLIR, and then <code>mlir-translate</code>, <code>opt</code> and <code>llc</code>, are stage 7 (levels 3 to 9), and <code>run_kernel.c</code> is stages 8 and 9 (level 10).</p>
 
 <h3>One example: from PyTorch code to nnsimple operations</h3>
 <p>This section follows one small model, the <code>CheckAdd</code> of section 3.5, through the first stages of the table above. PyTorch and torch-mlir are not part of the Setup of this guide. The two outputs below were made one time for this guide, with PyTorch 2.15.0 and torch-mlir 20261101, and are stored as files in the <code>examples</code> folder.</p>

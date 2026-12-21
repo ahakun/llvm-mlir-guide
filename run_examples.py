@@ -16,6 +16,7 @@ R = "../nnsimple-exercises"
 T = f"{R}/test/NNSimple"
 B = "out/nnsimple-build"
 N = f"{B}/bin/nnsimple-opt"
+MAIN = "nnsimple-opt/nnsimple-opt.cpp"
 LLVM_FLAGS = "$(llvm-config --cxxflags --ldflags --libs core --system-libs)"
 TO_LLVM = ("--finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm "
            "--convert-cf-to-llvm --reconcile-unrealized-casts")
@@ -139,6 +140,10 @@ STEPS = [
         f"cat {R}/lib/NNSimple/*.cpp | wc -l",
         f"cat {R}/include/NNSimple/*.td | wc -l",
     ]),
+    ("nn-main-edit", [
+        f"sed -i 's|^  // registerAllDialects(registry);|  registerAllDialects(registry);|' {R}/{MAIN}",
+        f"git -C {R} diff -U0 {MAIN} | grep '^[-+] '",
+    ]),
     ("nn-build", [
         f"cmake -G Ninja -S {R} -B {B} -DMLIR_DIR=/usr/lib/llvm-22/lib/cmake/mlir "
         "-DLLVM_DIR=/usr/lib/llvm-22/lib/cmake/llvm -DCMAKE_BUILD_TYPE=Release "
@@ -200,16 +205,16 @@ STEPS = [
         f"{N} -nnsimple-lower-to-linalg out/kernel.1b_fused.mlir -o out/kernel.2_linalg.mlir",
     ]),
     ("ladder-bufferize", [
-        f"mlir-opt {BUFFERIZE} out/kernel.2_linalg.mlir -o out/kernel.3_buffers.mlir",
+        f"{N} {BUFFERIZE} out/kernel.2_linalg.mlir -o out/kernel.3_buffers.mlir",
     ]),
     ("ladder-loops", [
-        "mlir-opt --convert-linalg-to-loops out/kernel.3_buffers.mlir -o out/kernel.4_loops.mlir",
+        f"{N} --convert-linalg-to-loops out/kernel.3_buffers.mlir -o out/kernel.4_loops.mlir",
     ]),
     ("ladder-cf", [
-        "mlir-opt --convert-scf-to-cf out/kernel.4_loops.mlir -o out/kernel.5_branches.mlir",
+        f"{N} --convert-scf-to-cf out/kernel.4_loops.mlir -o out/kernel.5_branches.mlir",
     ]),
     ("ladder-llvm-dialect", [
-        f"mlir-opt {TO_LLVM} out/kernel.5_branches.mlir -o out/kernel.6_llvm_dialect.mlir",
+        f"{N} {TO_LLVM} out/kernel.5_branches.mlir -o out/kernel.6_llvm_dialect.mlir",
     ]),
     ("ladder-translate", [
         "mlir-translate --mlir-to-llvmir out/kernel.6_llvm_dialect.mlir -o out/kernel.7.ll",
@@ -225,9 +230,14 @@ STEPS = [
         f"clang ../llvm-mlir-guide/{M}/run_kernel.c out/kernel.o -o out/run_kernel",
         "./out/run_kernel",
     ]),
+    ("ladder-one-run", [
+        f"{N} -nnsimple-fuse-add-relu -nnsimple-lower-to-linalg {BUFFERIZE} --convert-linalg-to-loops "
+        f"--convert-scf-to-cf {TO_LLVM} out/kernel.1_nnsimple.mlir -o out/kernel.one_run.mlir",
+        "cmp out/kernel.one_run.mlir out/kernel.6_llvm_dialect.mlir && echo \"same file as level 6 of the step-by-step run\"",
+    ]),
     ("ladder-one-line", [
-        f"{N} -nnsimple-pipeline out/kernel.1_nnsimple.mlir "
-        f"| mlir-opt {BUFFERIZE} --convert-linalg-to-loops --convert-scf-to-cf {TO_LLVM} "
+        f"{N} -nnsimple-pipeline {BUFFERIZE} --convert-linalg-to-loops --convert-scf-to-cf {TO_LLVM} "
+        "out/kernel.1_nnsimple.mlir "
         "| mlir-translate --mlir-to-llvmir | opt -O2 | llc -o out/kernel.pipe.s",
         "cmp out/kernel.pipe.s out/kernel.9_x86.s && echo \"same assembly as the step-by-step run\"",
     ]),

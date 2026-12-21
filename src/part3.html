@@ -47,7 +47,11 @@
 {{repo:nnsimple-opt/CMakeLists.txt:1-15|expect=set(LIBS}}
 <h4>Build it</h4>
 <p>As before, the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. The build takes <code>clang</code> from there.</p>
-<p>The first command prepares a build folder inside <code>out/</code>, so the repository stays untouched. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
+<p>First, one change in your clone of the repository. The <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
+{{cmd:nn-main-edit}}
+{{out:nn-main-edit}}
+<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does. This is the only change that the guide makes in the repository.</p>
+<p>The first command prepares a build folder inside <code>out/</code>, so the build writes nothing into the repository. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
 {{cmd:nn-build}}
 <p>This is what the build made: the library, the executable, and the generated <code>.inc</code> files. The last number is the line count of the generated files together.</p>
 {{cmd:nn-build-result}}
@@ -137,7 +141,7 @@
   <li><b>No pass</b> (this section): it reads the text, builds the operations in memory, checks them, and prints the same IR again.</li>
   <li><b>With a pass</b> (sections 3.7 to 3.10): it changes the IR in memory before it prints. For example, the fuse pass turns <code>nnsimple.add</code> plus <code>nnsimple.relu</code> into one <code>nnsimple.fused_add_relu</code>, and the lowering pass replaces the nnsimple operations by <code>linalg</code> and <code>tensor</code> operations.</li>
 </ul>
-<p>The output is MLIR in each case, also after the lowering: it only uses other dialects. The step from MLIR to LLVM IR comes later. Other tools do it (<code>mlir-opt</code> passes and <code>mlir-translate</code>), and Part 4 shows them.</p>
+<p>The output is MLIR in each case, also after the lowering: it only uses other dialects. The way down from there to LLVM IR comes in Part 4. First more passes, which ship with MLIR and which this same tool runs. Then <code>mlir-translate</code>.</p>
 <p>So the C++ code, generated or hand-written, does not create the IR out of nothing, as our program did in section 1.7. The IR comes from the <code>.mlir</code> file. The generated C++ is what lets the tool read that file, hold its nnsimple operations and types in memory, and print them again. The hand-written C++ of the next sections checks the IR and changes it.</p>
 <p>The plain <code>mlir-opt</code> does not have this C++, and it rejects such a file at the first nnsimple type:</p>
 {{cmd:nn-without-dialect}}
@@ -256,7 +260,11 @@
 
 <h3>3.11 nnsimple-opt: 18 lines of main</h3>
 {{repo:nnsimple-opt/nnsimple-opt.cpp:22-39|expect=int main}}
-<p>Register the passes, register the dialects that the tool must be able to read, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
+<p>This is the file after the change of section 3.1: the line <code>registerAllDialects(registry);</code> is a comment in the repository.</p>
+<p>Register the passes, register the dialects, and hand over to <code>MlirOptMain</code>. Command-line parsing, file reading, the pass manager, the verifier calls and the printing are all inside that one library function.</p>
+<p><code>registerAllPasses()</code> runs nothing. It puts every pass that ships with MLIR into a table, under the name of its flag. <code>MlirOptMain</code> then runs only the passes that you name on the command line.</p>
+<p><code>registry.insert&lt;…&gt;</code> lists the dialects that the files of Part 3 use: nnsimple and four that ship with MLIR. <code>registerAllDialects(registry)</code> adds all the dialects that ship with MLIR. It also registers what some passes need to know about the operations of those dialects. One such pass is the bufferization pass of Part 4. Without the line, that pass stops with the error “op was not bufferized”.</p>
+<div class="box key"><span class="tag">Our own version of mlir-opt</span><p><code>MlirOptMain</code> is not the program <code>mlir-opt</code>. It is a library function, and each tool has its own <code>main()</code> that calls it. The <code>main()</code> of <code>mlir-opt</code> is made in the same way: it registers all the passes and all the dialects, and it calls <code>MlirOptMain</code>. So <code>nnsimple-opt</code> is our own version of <code>mlir-opt</code>, with one dialect and three flags more. It never starts <code>mlir-opt</code>.</p></div>
 <div class="box key"><span class="tag">Library and framework</span><p>MLIR owns the main loop: it parses the text, runs the verifier, runs the passes in order, and prints the result. Your dialect gives it the pieces that only you can know, and MLIR calls them at the right moment. These pieces are called hooks.</p><p>It is the opposite of section 1.7, where your <code>main()</code> called LLVM step by step and LLVM was used as a library.</p><p>MLIR is also a library in one respect. Inside a hook, your code calls MLIR to do the work, for example <code>rewriter.replaceOp(…)</code> in a pattern or <code>ConstOp::create(…)</code> in <code>materializeConstant</code>. So MLIR calls your hooks, and your hooks call MLIR.</p></div>
 <h4>How MLIR finds your code, and what runs it</h4>
 <table class="wrapfirst">

@@ -1,6 +1,6 @@
 <h2 id="part4">Part 4 — Together: one computation from top to bottom</h2>
 <p>Now the whole line from Part 0, with one computation: add two tensors of shape 1 by 3, then relu. Click a level on the left, or use the buttons, and watch what each step adds and what it throws away.</p>
-<p>Every level is real output on this machine. <code>nnsimple-opt</code>, which Part 3 built, does the first step. The MLIR and LLVM tools do the rest.</p>
+<p>Every level is real output on this machine. <code>nnsimple-opt</code>, which Part 3 built, does all the MLIR steps, down to level 6. The first step uses its own two passes, and the next steps use passes that ship with MLIR. <code>mlir-translate</code> and the LLVM tools do the rest.</p>
 <div class="box"><span class="tag">Before you type</span><p>The terminal has the <code>PATH</code> line of the <a href="#setup">Setup</a> section, and you ran the “Build it” commands of section 3.1, so that <code>out/nnsimple-build/bin/nnsimple-opt</code> exists.</p></div>
 
 <div class="ladder">
@@ -8,13 +8,13 @@
     <button type="button"><b>1. nnsimple</b><span>tensors with a layout</span></button>
     <div class="via">nnsimple-opt<br>fuse, then lower</div>
     <button type="button"><b>2. linalg on tensors</b><span>“for every element”</span></button>
-    <div class="via">mlir-opt<br>--one-shot-bufferize</div>
+    <div class="via">nnsimple-opt<br>--one-shot-bufferize</div>
     <button type="button"><b>3. linalg on buffers</b><span>memory appears</span></button>
-    <div class="via">mlir-opt<br>--convert-linalg-to-loops</div>
+    <div class="via">nnsimple-opt<br>--convert-linalg-to-loops</div>
     <button type="button"><b>4. Loops</b><span>scf, load, store</span></button>
-    <div class="via">mlir-opt<br>--convert-scf-to-cf</div>
+    <div class="via">nnsimple-opt<br>--convert-scf-to-cf</div>
     <button type="button"><b>5. Branches</b><span>cf, block arguments</span></button>
-    <div class="via">mlir-opt<br>--convert-…-to-llvm</div>
+    <div class="via">nnsimple-opt<br>--convert-…-to-llvm</div>
     <button type="button"><b>6. llvm dialect</b><span>pointers and integers</span></button>
     <div class="via">mlir-translate<br>--mlir-to-llvmir</div>
     <button type="button"><b>7. LLVM IR</b><span>MLIR ends here</span></button>
@@ -34,7 +34,7 @@
       {{cmd:ladder-input}}
       {{git:origin/starter/D-02:test/Integration/add-relu-e2e.mlir:19-25|expect=func.func @kernel}}
       <p>A person wrote this file by hand. In a real compiler, an importer such as torch-mlir makes <code>torch</code> operations from a PyTorch model, and a pass converts them to nnsimple operations (section 3.5).</p>
-      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> and <code>mlir-opt</code> are C++ programs that read <code>.mlir</code> text, run a pass on it, and print the result as text again. They make the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
+      <p>No person writes the files of the next levels. The tools make them. <code>nnsimple-opt</code> is a C++ program that reads <code>.mlir</code> text, runs a pass on it, and prints the result as text again. It makes the files of levels 2 to 6. After that, <code>mlir-translate</code>, <code>opt</code> and <code>llc</code> make the files in the same way.</p>
       <p>Two operations, and each says what it does. The type holds the element type, the shape and the layout <code>NCHW</code>. A rule such as “an add followed by a relu can be one operation” is easy to write here. That rule is the pass of section 3.9. Run it:</p>
       {{cmd:ladder-fuse}}
       {{file:out/kernel.1b_fused.mlir}}
@@ -48,7 +48,7 @@
       {{file:out/kernel.2_linalg.mlir}}
       <p>The words “add” and “relu” are gone as operation names, and so is the layout. One <code>linalg.generic</code> says: go over all positions of the inputs in parallel, and for each one run the body. The body works on single numbers: <code>arith.addf</code>, then <code>arith.maximumf</code> with zero. <code>#map</code> is a name for the rule “position (d0, d1) of the loop is position (d0, d1) of the tensor”. It is used three times: for the two inputs and for the output.</p>
       <p>The data is still a <code>tensor</code>: a value with no address. <code>tensor.empty</code> does not allocate memory. It only gives the result a shape.</p>
-      <p><b>Step down:</b></p>
+      <p><b>Step down:</b> from here to level 6, the passes ship with MLIR. The tool is still <code>nnsimple-opt</code>: its <code>main()</code> registered these passes and their dialects (section 3.11).</p>
       {{cmd:ladder-bufferize}}
     </div>
 
@@ -126,7 +126,10 @@
 </div>
 
 <h3>The same trip as one command</h3>
-<p>The steps from level 1 to level 9 are separate tools that read and write text. So they connect with pipes. <code>-nnsimple-pipeline</code> is the pipeline of section 3.9: the fusion and the lowering in one go.</p>
+<p>A tool runs the passes that you name, in the order of the flags. So one run of <code>nnsimple-opt</code> can do all the steps from level 1 to level 6. The IR stays in the memory of the process between the passes, and only the last result is printed:</p>
+{{cmd:ladder-one-run}}
+{{out:ladder-one-run}}
+<p>The steps from level 6 to level 9 are separate tools that read and write text. So they connect with pipes. <code>-nnsimple-pipeline</code> is the pipeline of section 3.9: the fusion and the lowering under one name.</p>
 {{cmd:ladder-one-line}}
 {{out:ladder-one-line}}
 
@@ -148,12 +151,12 @@
   <tr><th>Step</th><th>Tool</th><th>Code that does the work</th><th>Written by</th></tr>
   <tr><td>The parser reads the <code>.mlir</code> file and creates nnsimple operations in the memory of the <code>nnsimple-opt</code> process (level 1)</td><td><code>nnsimple-opt</code></td><td>Generated parser, hand-written verifier</td><td>nnsimple author, on the MLIR engine</td></tr>
   <tr><td>1 → 2</td><td><code>nnsimple-opt</code></td><td>The fusion pass and the lowering patterns</td><td>nnsimple author</td></tr>
-  <tr><td>2 → 6</td><td><code>mlir-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
+  <tr><td>2 → 6</td><td><code>nnsimple-opt</code></td><td>Bufferization and the conversion passes</td><td>MLIR</td></tr>
   <tr><td>6 → 7</td><td><code>mlir-translate</code></td><td>The export of the <code>llvm</code> dialect</td><td>MLIR</td></tr>
   <tr><td>7 → 8</td><td><code>opt</code></td><td>The optimizer passes</td><td>LLVM</td></tr>
   <tr><td>8 → 9</td><td><code>llc</code></td><td>The x86-64 backend</td><td>LLVM</td></tr>
 </table>
-<p>To get from “add two tensors and relu” to machine code, the author of the dialect wrote the top two rows. Everything else already existed.</p>
+<p>To get from “add two tensors and relu” to machine code, the author of the dialect wrote the top two rows. Everything else already existed. The third row runs in the tool of the author, but its code ships with MLIR: <code>main()</code> only registers it.</p>
 
 <details class="quiz"><summary>Check yourself</summary>
 <ol>
