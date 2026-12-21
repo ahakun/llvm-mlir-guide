@@ -2971,12 +2971,23 @@ output = compiled(next_input)                        # a later inference: run on
     return make_boxed_func(call_func)
 
 backend = aot_autograd(fw_compiler=_backend)               # the object that has the name turbine_cpu</code></pre></figure>
-<p>This function does not show the compiler itself. <code>Launchable.jit_compile</code> only keeps the MLIR text and a function to call later. <code>launch.preload</code> calls that function, and there the compiler runs:</p>
-<figure class="code"><figcaption><span class="where">iree-turbine: iree/turbine/runtime/launch.py, shortened</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="python">def _jit_callback(program_source):
+<p>This function does not show the compiler itself. <code>Launchable.jit_compile</code> makes a function with the name <code>callback</code>, and the new <code>Launchable</code> object keeps it. Nothing runs it yet. <code>launch.preload</code> runs it, and there the compiler runs:</p>
+<figure class="code"><figcaption><span class="where">iree-turbine: iree/turbine/runtime/launch.py, shortened</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="python">class Launchable:
+    @staticmethod
+    def jit_compile(source, *, entry_point="main$async"):
+        callback = _jit_callback(source)                   # makes callback (below), does not run it
+        return Launchable.from_vm_module(callback, entry_point=entry_point)   # the new object keeps callback
+
+    def preload(self, device):
+        turbine_device = get_device_from_torch(device)
+        self._resolve_target_binary(turbine_device)        # the first time, this runs callback
+
+
+def _jit_callback(program_source):
     session = Session()
     source = Source.wrap_buffer(session, program_source.encode())   # the MLIR text, torch dialect
 
-    def callback(device):                                  # launch.preload runs this function
+    def callback(device):
         session.set_flags(*device.compile_target_flags)    # for a CPU: --iree-hal-target-backends=llvm-cpu
         inv = session.invocation()
         output = Output.open_membuffer()
@@ -2989,7 +3000,7 @@ backend = aot_autograd(fw_compiler=_backend)               # the object that has
         return VmModule.copy_buffer(vm_instance, mapped_memory)   # stage 8: load
 
     return callback</code></pre></figure>
-<p><code>Session</code>, <code>Source</code> and <code>Output</code> come from <code>iree.compiler.api</code>, the Python interface of the IREE compiler. The compiler is a C++ library, <code>libIREECompiler.so</code>, that is loaded into the Python process, and <code>inv.execute()</code> calls it. No command-line tool starts. In the same way, <code>MlirOptMain</code> is a library function inside <code>nnsimple-opt</code> (section 3.11). Step 5 of the next section shows where the passes of nnsimple would run inside <code>inv.execute()</code>.</p>
+<p><code>Session</code>, <code>Source</code> and <code>Output</code> come from <code>iree.compiler.api</code>, the Python interface of the IREE compiler. The compiler is a C++ library, <code>libIREECompiler.so</code>, that is loaded into the Python process, and <code>inv.execute()</code> calls it. Step 5 of the next section shows where the passes of nnsimple would run inside <code>inv.execute()</code>.</p>
 <p>This guide did stages 5 to 9 by hand. The hand-written <code>add-relu-e2e.mlir</code> stands for the result of stage 5, in the nnsimple dialect. <code>nnsimple-opt</code> with the pass <code>-nnsimple-lower-to-linalg</code> is stage 6. <code>nnsimple-opt</code> with the passes that ship with MLIR, and then <code>mlir-translate</code>, <code>opt</code> and <code>llc</code>, are stage 7 (levels 3 to 9), and <code>run_kernel.c</code> is stages 8 and 9 (level 10).</p>
 
 <h3>One example: from PyTorch code to nnsimple operations</h3>
@@ -3048,7 +3059,16 @@ print(fx.export_and_import(CheckAdd(), a, b, output_type="torch", func_name="che
 </table>
 <p>After step 4 the IR is nnsimple, and the rest of this guide applies to it: <code>-canonicalize</code>, the fusion pass, the lowering to <code>linalg</code>, and the levels of Part 4.</p>
 <h4>Step 5. Where the nnsimple passes would run in a compiler</h4>
-<p>They would run at the start of the compiler: for IREE, inside the <code>inv.execute()</code> of the last section. For input in the <code>torch</code> dialect, the IREE compiler makes the first part of its pass list in one C++ function. Each line adds one pass, and the passes run in the order of the lines:</p>
+<p>They would run at the start of the compiler: for IREE, inside the <code>inv.execute()</code> of the last section. That call does two things. It makes the list of all the passes of the compiler, and then it runs the list on the module. This is the way from <code>inv.execute()</code> to the passes for the <code>torch</code> dialect:</p>
+<table class="wrapfirst">
+  <tr><th>Call</th><th>Where</th><th>What it does</th></tr>
+  <tr><td>1. <code>inv.execute()</code></td><td>Python: <code>compiler/bindings/python/<wbr>iree/compiler/api/<wbr>ctypes_dl.py</code></td><td>Calls the function <code>ireeCompiler<wbr>InvocationPipeline</code> of the library, and that function calls <code>runPipeline</code>.</td></tr>
+  <tr><td>2. <code>Invocation::<wbr>runPipeline</code></td><td><code>compiler/src/iree/compiler/<wbr>API/Internal/<wbr>CompilerDriver.cpp</code></td><td>Calls <code>buildIREEVM<wbr>TransformPassPipeline</code>, which adds the passes of the whole compiler to one pass manager. Then it runs them: <code>passManager-&gt;run(parsedModule)</code>.</td></tr>
+  <tr><td>3. <code>AutoInput<wbr>ConversionPipelinePass</code></td><td><code>compiler/src/iree/compiler/<wbr>InputConversion/Common/<wbr>AutoInputConversionPipeline.cpp</code></td><td>This pass is near the start of that list. When it runs, it looks which dialect the module uses. It finds <code>torch</code>, makes a new pass manager, and asks the Torch part of the compiler to fill it (call 4). Then it runs the passes of that pass manager on the module.</td></tr>
+  <tr><td>4. <code>extendCustomInput<wbr>ConversionPassPipeline</code></td><td><code>compiler/plugins/input/Torch/<wbr>PluginRegistration.cpp</code></td><td>Calls <code>createTorchToIREEPipeline</code> with that pass manager.</td></tr>
+  <tr><td>5. <code>createTorchTo<wbr>IREEPipeline</code></td><td><code>compiler/plugins/input/Torch/<wbr>InputConversion/Passes.cpp</code></td><td>Adds the passes for the <code>torch</code> dialect to the pass manager. It runs no pass: call 3 runs them after this function returns.</td></tr>
+</table>
+<p>So <code>inv.execute()</code> does call <code>createTorchToIREEPipeline</code>, four calls down. Each line of that function adds one pass, and the passes run in the order of the lines:</p>
 <figure class="code"><figcaption><span class="where">iree: compiler/plugins/input/Torch/InputConversion/Passes.cpp, shortened</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="cpp">void createTorchToIREEPipeline(
     OpPassManager &amp;pm, const TorchToIREELoweringPipelineOptions &amp;options) {
   ...   // removed: passes that tidy the torch operations
@@ -3058,11 +3078,77 @@ print(fx.export_and_import(CheckAdd(), a, b, output_type="torch", func_name="che
       torch::createConvertTorchToLinalgPass(options.allowNonFinites));   // torch to linalg
   ...   // removed: more conversions, and clean-up
 }</code></pre></figure>
-<p>A compiler that has the nnsimple dialect needs a few more lines in a function of this kind, before the line that converts <code>torch</code> to <code>linalg</code>. The lines below are a sketch. The first line is the pass that nobody wrote, and its name is an example:</p>
-<figure class="code"><figcaption><span class="where">A sketch: nobody built or tested these lines</span></figcaption><pre><code data-lang="cpp">  pm.addNestedPass&lt;func::FuncOp&gt;(createConvertTorchToNNSimplePass());      // torch to nnsimple: not written
+<p>A compiler that has the nnsimple dialect needs a few more lines in a function of this kind, before the line that converts <code>torch</code> to <code>linalg</code>. The lines below are a sketch. The first line is the pass that nobody wrote, and its name is an example. The figure shows them in their place, between all the passes of the IREE function:</p>
+<figure class="code"><figcaption><span class="where">A sketch, not built or tested: the IREE function with four lines added</span><span>all comments are from the guide</span></figcaption><pre><code data-lang="cpp">void createTorchToIREEPipeline(
+    OpPassManager &amp;pm, const TorchToIREELoweringPipelineOptions &amp;options) {
+  // Order 1: tidy the torch operations
+  pm.addNestedPass&lt;func::FuncOp&gt;(createBindSymbolicShapesPass());
+  if (options.strictSymbolicShapes) {
+    pm.addNestedPass&lt;func::FuncOp&gt;(createSetStrictSymbolicShapesPass());
+    pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
+  }
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createRecomposeComplexOpsPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(createBitCastTensorPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      torch::Torch::createReduceOpVariantsPass(llvm::StringRef()));
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      mlir::torch::TorchConversion::createConvertCustomQuantOpPass());
+  if (options.enableShapeRefinement) {
+    torch::Torch::createTorchShapeRefinementPipeline(pm, /*options=*/{});
+  }
+  if (options.decompose) {
+    pm.addNestedPass&lt;func::FuncOp&gt;(
+        torch::Torch::createDecomposeComplexOpsPass(BackendLegalOps::get()));
+  }
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createFuseQuantizedOpsPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createScalarizeShapesPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      torch::Torch::createRestructureNonConstantAxesPass());
+  // Orders 2 to 4: the four lines that the sketch adds
+  pm.addNestedPass&lt;func::FuncOp&gt;(createConvertTorchToNNSimplePass());      // torch to nnsimple: not written
   pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());               // -canonicalize
   pm.addNestedPass&lt;func::FuncOp&gt;(nnsimple::createNNSimpleFuseAddRelu());   // -nnsimple-fuse-add-relu
-  pm.addPass(nnsimple::createNNSimpleLowerToLinalg());                     // -nnsimple-lower-to-linalg</code></pre></figure>
+  pm.addPass(nnsimple::createNNSimpleLowerToLinalg());                     // -nnsimple-lower-to-linalg
+  // Order 5: the conversions out of torch
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      torch::createConvertTorchToTMTensorPass(options.allowNonFinites));
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      TorchInput::createConvertTMTensorToLinalgExtPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToTensorPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      TorchInput::createConvertTorchUnstructuredToLinalgExtPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      TorchInput::createConvertTorchQuantizationToLinalgExtPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      torch::createConvertTorchToLinalgPass(options.allowNonFinites));
+  pm.addNestedPass&lt;func::FuncOp&gt;(createCSEPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToSCFPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToArithPass());
+  pm.addPass(torch::createConvertTorchConversionToMLProgramPass());
+  // Clean-up, and the end of the type conversion
+  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(
+      memref::createResolveShapedTypeResultDimsPass());
+  pm.addNestedPass&lt;func::FuncOp&gt;(createCSEPass());
+  pm.addPass(mlir::createInlinerPass());
+  if (options.emitAsyncEntryPoints) {
+    pm.addPass(createFuncConversionPass({options.externalizeTransients}));
+  } else {
+    pm.addPass(createSyncFuncConversionPass());
+  }
+  pm.addNestedPass&lt;IREE::Util::FuncOp&gt;(createCanonicalizerPass());
+  pm.addPass(createSymbolDCEPass());
+  pm.addNestedPass&lt;IREE::Util::FuncOp&gt;(
+      torch::TorchConversion::createFinalizingBackendTypeConversionPass());
+}</code></pre></figure>
+<p><code>pm</code> is the pass manager of the module. It has two calls that add a pass. The declaration of a pass says which operation the pass works on, and that tells you which call to use:</p>
+<table class="wrapfirst">
+  <tr><th>Call</th><th>For a pass that works on</th><th>How the pass runs</th><th>In the four lines</th></tr>
+  <tr><td><code>pm.addPass(…)</code></td><td>The module as a whole</td><td>One time</td><td>The lowering. Its declaration in <code>NNSimplePasses.td</code> is <code>Pass&lt;"nnsimple-<wbr>lower-<wbr>to-<wbr>linalg", "::mlir::<wbr>ModuleOp"&gt;</code>.</td></tr>
+  <tr><td><code>pm.addNestedPass<wbr>&lt;func::FuncOp&gt;(…)</code></td><td>One function, the operation <code>func.func</code></td><td>One time for each function of the module</td><td>The fusion. Its declaration is <code>Pass&lt;"nnsimple-<wbr>fuse-<wbr>add-<wbr>relu", "::mlir::<wbr>func::<wbr>FuncOp"&gt;</code>. Also <code>-canonicalize</code>, which works on any operation: the IREE function runs it on each function. For the pass that nobody wrote, the sketch does the same as IREE does for the pass from <code>torch</code> to <code>linalg</code>.</td></tr>
+</table>
+<p>The pipeline of section 3.9 adds the fusion pass with <code>pm.addPass</code>. That works there, because <code>MlirOptMain</code> makes its pass manager with the setting <code>Nesting::Implicit</code>: this pass manager adds the level for <code>func.func</code> itself. The pass manager of the IREE function has the default setting, <code>Nesting::Explicit</code>, and it accepts a function pass only through <code>addNestedPass</code>.</p>
 <p>The two functions with <code>NNSimple</code> in the name exist. The generator made them from <code>NNSimplePasses.td</code>, and the pipeline of section 3.9 calls them. With these lines, the passes run in this order:</p>
 <table class="wrapfirst">
   <tr><th>Order</th><th>Pass</th><th>What it does</th><th>Code from</th></tr>
@@ -3070,7 +3156,7 @@ print(fx.export_and_import(CheckAdd(), a, b, output_type="torch", func_name="che
   <tr><td>2</td><td><code>torch</code> to nnsimple</td><td>Each <code>torch</code> operation that nnsimple has becomes an nnsimple operation (step 4). The other <code>torch</code> operations stay.</td><td>Not written</td></tr>
   <tr><td>3</td><td><code>-canonicalize</code>, then <code>-nnsimple-<wbr>fuse-<wbr>add-<wbr>relu</code></td><td>The optimizations at the nnsimple level: the folds, the rewrite patterns and the fusion (sections 3.7 to 3.9).</td><td>MLIR, nnsimple author</td></tr>
   <tr><td>4</td><td><code>-nnsimple-<wbr>lower-<wbr>to-<wbr>linalg</code></td><td>The nnsimple operations become <code>linalg</code> operations (section 3.10). After it, no nnsimple operation is left.</td><td>nnsimple author</td></tr>
-  <tr><td>5</td><td><code>torch</code> to <code>linalg</code></td><td>The <code>torch</code> operations that are left become <code>linalg</code> operations.</td><td>torch-mlir</td></tr>
+  <tr><td>5</td><td>The conversions out of <code>torch</code>, such as <code>torch</code> to <code>linalg</code></td><td>The <code>torch</code> operations that are left become <code>linalg</code> operations, or operations of a few other dialects. Then clean-up passes run.</td><td>torch-mlir, the vendor</td></tr>
   <tr><td>6</td><td>The rest of the compiler</td><td>The dialects of the vendor, and then the way down to machine code. For a CPU, the last part is LLVM.</td><td>The vendor, LLVM</td></tr>
 </table>
 <p>The order has two reasons. Passes 2 to 4 must run before pass 5, because after pass 5 no <code>torch</code> operation is left for pass 2. Pass 3 must run between pass 2 and pass 4, because the fusion needs the names add and relu, and the lowering removes them (Part 4, level 2).</p>
