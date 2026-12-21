@@ -3059,97 +3059,21 @@ print(fx.export_and_import(CheckAdd(), a, b, output_type="torch", func_name="che
 </table>
 <p>After step 4 the IR is nnsimple, and the rest of this guide applies to it: <code>-canonicalize</code>, the fusion pass, the lowering to <code>linalg</code>, and the levels of Part 4.</p>
 <h4>Step 5. Where the nnsimple passes would run in a compiler</h4>
-<p>They would run at the start of the compiler: for IREE, inside the <code>inv.execute()</code> of the last section. That call does two things. It makes the list of all the passes of the compiler, and then it runs the list on the module. This is the way from <code>inv.execute()</code> to the passes for the <code>torch</code> dialect:</p>
-<table class="wrapfirst">
-  <tr><th>Call</th><th>Where</th><th>What it does</th></tr>
-  <tr><td>1. <code>inv.execute()</code></td><td>Python: <code>compiler/bindings/python/<wbr>iree/compiler/api/<wbr>ctypes_dl.py</code></td><td>Calls the function <code>ireeCompiler<wbr>InvocationPipeline</code> of the library, and that function calls <code>runPipeline</code>.</td></tr>
-  <tr><td>2. <code>Invocation::<wbr>runPipeline</code></td><td><code>compiler/src/iree/compiler/<wbr>API/Internal/<wbr>CompilerDriver.cpp</code></td><td>Calls <code>buildIREEVM<wbr>TransformPassPipeline</code>, which adds the passes of the whole compiler to one pass manager. Then it runs them: <code>passManager-&gt;run(parsedModule)</code>.</td></tr>
-  <tr><td>3. <code>AutoInput<wbr>ConversionPipelinePass</code></td><td><code>compiler/src/iree/compiler/<wbr>InputConversion/Common/<wbr>AutoInputConversionPipeline.cpp</code></td><td>This pass is near the start of that list. When it runs, it looks which dialect the module uses. It finds <code>torch</code>, makes a new pass manager, and asks the Torch part of the compiler to fill it (call 4). Then it runs the passes of that pass manager on the module.</td></tr>
-  <tr><td>4. <code>extendCustomInput<wbr>ConversionPassPipeline</code></td><td><code>compiler/plugins/input/Torch/<wbr>PluginRegistration.cpp</code></td><td>Calls <code>createTorchToIREEPipeline</code> with that pass manager.</td></tr>
-  <tr><td>5. <code>createTorchTo<wbr>IREEPipeline</code></td><td><code>compiler/plugins/input/Torch/<wbr>InputConversion/Passes.cpp</code></td><td>Adds the passes for the <code>torch</code> dialect to the pass manager. It runs no pass: call 3 runs them after this function returns.</td></tr>
-</table>
-<p>So <code>inv.execute()</code> does call <code>createTorchToIREEPipeline</code>, four calls down. Each line of that function adds one pass, and the passes run in the order of the lines:</p>
-<figure class="code"><figcaption><span class="where">iree: compiler/plugins/input/Torch/InputConversion/Passes.cpp, shortened</span><span>comments at line ends added by the guide</span></figcaption><pre><code data-lang="cpp">void createTorchToIREEPipeline(
-    OpPassManager &amp;pm, const TorchToIREELoweringPipelineOptions &amp;options) {
-  ...   // removed: passes that tidy the torch operations
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
-  ...   // removed: conversions of special operations
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      torch::createConvertTorchToLinalgPass(options.allowNonFinites));   // torch to linalg
-  ...   // removed: more conversions, and clean-up
+<p>They would run at the start of the compiler. For IREE, the flow is: <code>launch.preload</code> runs <code>callback</code>, and <code>callback</code> calls <code>inv.execute()</code>. For a module in the <code>torch</code> dialect, <code>inv.execute()</code> calls the C++ function <code>createTorchToIREEPipeline</code>. That function makes the list of the passes that convert the <code>torch</code> operations, and then the compiler runs the list. A compiler that has the nnsimple dialect would put the nnsimple passes into that list, before the pass that converts <code>torch</code> to <code>linalg</code>.</p>
+<p>The nnsimple passes already have a list of their own: the pipeline <code>-nnsimple-pipeline</code> of section 3.9. With the new pass, its registration would look like this. The two lines with the comment <code>added</code> are a sketch, and the name of the first pass is an example:</p>
+<figure class="code"><figcaption><span class="where">A sketch, not built or tested: lib/NNSimple/NNSimplePasses.cpp, lines 68-76, with two lines added</span></figcaption><pre><code data-lang="cpp">void registerNNSimplePipeline() {
+  PassPipelineRegistration&lt;NNSimplePipelineOptions&gt;(
+      "nnsimple-pipeline", "Pipeline that runs all NNSimple passes in sequence",
+      [](OpPassManager &amp;pm, const NNSimplePipelineOptions &amp;options) {
+        pm.addPass(createConvertTorchToNNSimple());   // added: torch to nnsimple, the pass that nobody wrote
+        pm.addPass(createCanonicalizerPass());        // added: -canonicalize
+        if (options.enableFuseAddRelu)
+          pm.addPass(createNNSimpleFuseAddRelu());
+        pm.addPass(createNNSimpleLowerToLinalg());
+      });
 }</code></pre></figure>
-<p>A compiler that has the nnsimple dialect needs a few more lines in a function of this kind, before the line that converts <code>torch</code> to <code>linalg</code>. The lines below are a sketch. The first line is the pass that nobody wrote, and its name is an example. The figure shows them in their place, between all the passes of the IREE function:</p>
-<figure class="code"><figcaption><span class="where">A sketch, not built or tested: the IREE function with four lines added</span><span>all comments are from the guide</span></figcaption><pre><code data-lang="cpp">void createTorchToIREEPipeline(
-    OpPassManager &amp;pm, const TorchToIREELoweringPipelineOptions &amp;options) {
-  // Order 1: tidy the torch operations
-  pm.addNestedPass&lt;func::FuncOp&gt;(createBindSymbolicShapesPass());
-  if (options.strictSymbolicShapes) {
-    pm.addNestedPass&lt;func::FuncOp&gt;(createSetStrictSymbolicShapesPass());
-    pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
-  }
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createRecomposeComplexOpsPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(createBitCastTensorPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      torch::Torch::createReduceOpVariantsPass(llvm::StringRef()));
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      mlir::torch::TorchConversion::createConvertCustomQuantOpPass());
-  if (options.enableShapeRefinement) {
-    torch::Torch::createTorchShapeRefinementPipeline(pm, /*options=*/{});
-  }
-  if (options.decompose) {
-    pm.addNestedPass&lt;func::FuncOp&gt;(
-        torch::Torch::createDecomposeComplexOpsPass(BackendLegalOps::get()));
-  }
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createFuseQuantizedOpsPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::Torch::createScalarizeShapesPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      torch::Torch::createRestructureNonConstantAxesPass());
-  // Orders 2 to 4: the four lines that the sketch adds
-  pm.addNestedPass&lt;func::FuncOp&gt;(createConvertTorchToNNSimplePass());      // torch to nnsimple: not written
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());               // -canonicalize
-  pm.addNestedPass&lt;func::FuncOp&gt;(nnsimple::createNNSimpleFuseAddRelu());   // -nnsimple-fuse-add-relu
-  pm.addPass(nnsimple::createNNSimpleLowerToLinalg());                     // -nnsimple-lower-to-linalg
-  // Order 5: the conversions out of torch
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      torch::createConvertTorchToTMTensorPass(options.allowNonFinites));
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      TorchInput::createConvertTMTensorToLinalgExtPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToTensorPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      TorchInput::createConvertTorchUnstructuredToLinalgExtPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      TorchInput::createConvertTorchQuantizationToLinalgExtPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      torch::createConvertTorchToLinalgPass(options.allowNonFinites));
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCSEPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToSCFPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(torch::createConvertTorchToArithPass());
-  pm.addPass(torch::createConvertTorchConversionToMLProgramPass());
-  // Clean-up, and the end of the type conversion
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCanonicalizerPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(
-      memref::createResolveShapedTypeResultDimsPass());
-  pm.addNestedPass&lt;func::FuncOp&gt;(createCSEPass());
-  pm.addPass(mlir::createInlinerPass());
-  if (options.emitAsyncEntryPoints) {
-    pm.addPass(createFuncConversionPass({options.externalizeTransients}));
-  } else {
-    pm.addPass(createSyncFuncConversionPass());
-  }
-  pm.addNestedPass&lt;IREE::Util::FuncOp&gt;(createCanonicalizerPass());
-  pm.addPass(createSymbolDCEPass());
-  pm.addNestedPass&lt;IREE::Util::FuncOp&gt;(
-      torch::TorchConversion::createFinalizingBackendTypeConversionPass());
-}</code></pre></figure>
-<p><code>pm</code> is the pass manager of the module. It has two calls that add a pass. The declaration of a pass says which operation the pass works on, and that tells you which call to use:</p>
-<table class="wrapfirst">
-  <tr><th>Call</th><th>For a pass that works on</th><th>How the pass runs</th><th>In the four lines</th></tr>
-  <tr><td><code>pm.addPass(…)</code></td><td>The module as a whole</td><td>One time</td><td>The lowering. Its declaration in <code>NNSimplePasses.td</code> is <code>Pass&lt;"nnsimple-<wbr>lower-<wbr>to-<wbr>linalg", "::mlir::<wbr>ModuleOp"&gt;</code>.</td></tr>
-  <tr><td><code>pm.addNestedPass<wbr>&lt;func::FuncOp&gt;(…)</code></td><td>One function, the operation <code>func.func</code></td><td>One time for each function of the module</td><td>The fusion. Its declaration is <code>Pass&lt;"nnsimple-<wbr>fuse-<wbr>add-<wbr>relu", "::mlir::<wbr>func::<wbr>FuncOp"&gt;</code>. Also <code>-canonicalize</code>, which works on any operation: the IREE function runs it on each function. For the pass that nobody wrote, the sketch does the same as IREE does for the pass from <code>torch</code> to <code>linalg</code>.</td></tr>
-</table>
-<p>The pipeline of section 3.9 adds the fusion pass with <code>pm.addPass</code>. That works there, because <code>MlirOptMain</code> makes its pass manager with the setting <code>Nesting::Implicit</code>: this pass manager adds the level for <code>func.func</code> itself. The pass manager of the IREE function has the default setting, <code>Nesting::Explicit</code>, and it accepts a function pass only through <code>addNestedPass</code>.</p>
-<p>The two functions with <code>NNSimple</code> in the name exist. The generator made them from <code>NNSimplePasses.td</code>, and the pipeline of section 3.9 calls them. With these lines, the passes run in this order:</p>
+<p><code>addPass</code> adds a pass that works on the whole module. <code>addNestedPass&lt;func::FuncOp&gt;</code> adds a pass that works on one function, and runs it on each function. This pipeline needs only <code>addPass</code>: the pass manager of <code>nnsimple-opt</code> adds the function level itself.</p>
+<p>Inside a compiler, the passes would run in this order:</p>
 <table class="wrapfirst">
   <tr><th>Order</th><th>Pass</th><th>What it does</th><th>Code from</th></tr>
   <tr><td>1</td><td>The passes that tidy the <code>torch</code> operations</td><td>They bring the <code>torch</code> operations into a simpler form. For example, they replace a complex operation with simpler ones.</td><td>torch-mlir, the vendor</td></tr>
