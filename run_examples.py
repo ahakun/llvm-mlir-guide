@@ -17,6 +17,7 @@ T = f"{R}/test/NNSimple"
 B = "out/nnsimple-build"
 N = f"{B}/bin/nnsimple-opt"
 MAIN = "nnsimple-opt/nnsimple-opt.cpp"
+PASSES = "lib/NNSimple/NNSimplePasses.cpp"
 LLVM_FLAGS = "$(llvm-config --cxxflags --ldflags --libs core --system-libs)"
 TO_LLVM = ("--finalize-memref-to-llvm --convert-func-to-llvm --convert-arith-to-llvm "
            "--convert-cf-to-llvm --reconcile-unrealized-casts")
@@ -143,6 +144,10 @@ STEPS = [
     ("nn-main-edit", [
         f"sed -i 's|^  // registerAllDialects(registry);|  registerAllDialects(registry);|' {R}/{MAIN}",
         f"git -C {R} diff -U0 {MAIN} | grep '^[-+] '",
+    ]),
+    ("nn-fuse-edit", [
+        f"sed -i 's|if (!reluOp.getResult().hasOneUse())|if (!reluOp.getOperand().hasOneUse())|' {R}/{PASSES}",
+        f"git -C {R} diff -U0 {PASSES} | grep '^[-+] '",
     ]),
     ("nn-build", [
         f"cmake -G Ninja -S {R} -B {B} -DMLIR_DIR=/usr/lib/llvm-22/lib/cmake/mlir "

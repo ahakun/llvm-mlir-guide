@@ -47,10 +47,14 @@
 {{repo:nnsimple-opt/CMakeLists.txt:1-15|expect=set(LIBS}}
 <h4>Build it</h4>
 <p>As before, the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. The build takes <code>clang</code> from there.</p>
-<p>First, one change in your clone of the repository. The <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
+<p>First, two changes in your clone of the repository, one line each. The first: the <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
 {{cmd:nn-main-edit}}
 {{out:nn-main-edit}}
-<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does. This is the only change that the guide makes in the repository.</p>
+<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does.</p>
+<p>The second change is in the fuse pass of section 3.9. The pass merges an add and a relu, and it must do that only if nothing else uses the result of the add. The repository checks the result of the relu. This command makes it check the operand of the relu, which is the result of the add:</p>
+{{cmd:nn-fuse-edit}}
+{{out:nn-fuse-edit}}
+<p>Section 3.9 shows the pass and says what goes wrong without this change. These two lines are the only changes that the guide makes in the repository.</p>
 <p>The first command prepares a build folder inside <code>out/</code>, so the build writes nothing into the repository. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
 {{cmd:nn-build}}
 <p>This is what the build made: the library, the executable, and the generated <code>.inc</code> files. The last number is the line count of the generated files together.</p>
@@ -228,6 +232,7 @@
 <table class="wrapfirst">
   <tr><th>In the code</th><th>What it does</th></tr>
   <tr><td><code>OpRewritePattern&lt;nnsimple::ReluOp&gt;</code></td><td>A pattern that starts from a relu.</td></tr>
+  <tr><td><code>reluOp.getOperand()<wbr>.hasOneUse()</code></td><td>The operand of the relu is the value that the add produced. The pattern goes on only if this relu is the one user of that value, because the pattern removes the add. This is the line that section 3.1 changed. The repository has <code>reluOp.getResult()</code> here. With that check, an add that has a second user is removed too, and the verifier stops with <code>null operand found</code>.</td></tr>
   <tr><td><code>getDefiningOp()</code>, <code>dyn_cast&lt;AddOp&gt;</code></td><td>Go from the relu's operand to the operation that produced it, and ask “is it an add?” <code>dyn_cast</code> is LLVM's checked downcast.</td></tr>
   <tr><td><code>FusedAddReluOp::create(…)</code></td><td>Build the new operation from the operands of the add. <code>create</code> is a generated function (section 3.4). This is the MLIR counterpart of the <code>IRBuilder</code> calls in section 1.7.</td></tr>
   <tr><td><code>replaceOp</code>, <code>eraseOp</code></td><td>Point the users of the relu at the new operation, and remove the old add.</td></tr>

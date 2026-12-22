@@ -123,7 +123,7 @@ svg.diagram line { stroke: #1f2328; stroke-width: 1.5; }
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">cd ~/llvm-learning</span>
 <span class="prompt">$ </span><span class="line">git clone https://github.com/moshehoori/nnsimple-exercises</span></pre></div>
 <p>The commands of the guide use the two folder names <code>llvm-mlir-guide</code> and <code>nnsimple-exercises</code>, and expect the folders next to each other. On the machine where the guide was written, they are <code>~/llvm-learning/llvm-mlir-guide</code> and <code>~/llvm-learning/nnsimple-exercises</code>.</p>
-<p>The guide was made with commit <code>dde6d73</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later. One line is different: section 3.1 turns on one line of <code>main()</code> before the build.</p>
+<p>The guide was made with commit <code>dde6d73</code> of <code>nnsimple-exercises</code>, and Part 4 takes one file from its branch <code>starter/D-02</code>. The code blocks of this page show that state, also if the repository changes later. Two lines are different: before the build, section 3.1 turns on one line of <code>main()</code> and changes one line of the fuse pass.</p>
 
 <h3>What is installed on this machine</h3>
 <p>The package source of this machine, for Ubuntu 24.04, stops at version 20. So the packages of version 22 come from the package repository of the LLVM project, <code>apt.llvm.org</code>. These commands added that repository and installed the packages. They are already done here. They are shown as a record, and for the day you set up another machine. <code>noble</code> in the second command is the name of Ubuntu 24.04.</p>
@@ -985,7 +985,7 @@ config.test_exec_root = os.path.join(os.path.dirname(__file__), "..", "..", "out
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-- Testing: 1 tests, 1 workers --
 PASS: guide-examples :: fold_test.mlir (1 of 1)
 
-Testing Time: 0.08s
+Testing Time: 0.07s
 
 Total Discovered Tests: 1
   Passed: 1 (100.00%)
@@ -1229,12 +1229,18 @@ target_link_libraries(nnsimple-opt PRIVATE ${LIBS})
 mlir_check_all_link_libraries(nnsimple-opt)</code></pre></figure>
 <h4>Build it</h4>
 <p>As before, the terminal is in the guide folder and has the <code>PATH</code> line of the <a href="#setup">Setup</a> section. The build takes <code>clang</code> from there.</p>
-<p>First, one change in your clone of the repository. The <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
+<p>First, two changes in your clone of the repository, one line each. The first: the <code>main()</code> of the tool has one line that is a comment: <code>registerAllDialects(registry)</code>. This command turns it on, and the second command shows the change:</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">sed -i 's|^  // registerAllDialects(registry);|  registerAllDialects(registry);|' ../nnsimple-exercises/nnsimple-opt/nnsimple-opt.cpp</span>
 <span class="prompt">$ </span><span class="line">git -C ../nnsimple-exercises diff -U0 nnsimple-opt/nnsimple-opt.cpp | grep '^[-+] '</span></pre></div>
 <figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-  // registerAllDialects(registry);
 +  registerAllDialects(registry);</code></pre></figure>
-<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does. This is the only change that the guide makes in the repository.</p>
+<p>With this line, <code>nnsimple-opt</code> can do every MLIR step of Part 4 itself. Without it, the tool does only the first step, and the plain <code>mlir-opt</code> must do the others. Section 3.11 shows <code>main()</code> and says what the line does.</p>
+<p>The second change is in the fuse pass of section 3.9. The pass merges an add and a relu, and it must do that only if nothing else uses the result of the add. The repository checks the result of the relu. This command makes it check the operand of the relu, which is the result of the add:</p>
+<div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">sed -i 's|if (!reluOp.getResult().hasOneUse())|if (!reluOp.getOperand().hasOneUse())|' ../nnsimple-exercises/lib/NNSimple/NNSimplePasses.cpp</span>
+<span class="prompt">$ </span><span class="line">git -C ../nnsimple-exercises diff -U0 lib/NNSimple/NNSimplePasses.cpp | grep '^[-+] '</span></pre></div>
+<figure class="code ran"><figcaption><span class="badge">ran here</span><span class="where">output</span></figcaption><pre><code data-lang="text">-    if (!reluOp.getResult().hasOneUse())
++    if (!reluOp.getOperand().hasOneUse())</code></pre></figure>
+<p>Section 3.9 shows the pass and says what goes wrong without this change. These two lines are the only changes that the guide makes in the repository.</p>
 <p>The first command prepares a build folder inside <code>out/</code>, so the build writes nothing into the repository. <code>MLIR_DIR</code> and <code>LLVM_DIR</code> say where the installed MLIR and LLVM are. The second command builds the tool and everything that it needs.</p>
 <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="prompt">$ </span><span class="line">cmake -G Ninja -S ../nnsimple-exercises -B out/nnsimple-build -DMLIR_DIR=/usr/lib/llvm-22/lib/cmake/mlir -DLLVM_DIR=/usr/lib/llvm-22/lib/cmake/llvm -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++</span>
 <span class="prompt">$ </span><span class="line">ninja -C out/nnsimple-build nnsimple-opt</span></pre></div>
@@ -1886,7 +1892,7 @@ public:
   using OpRewritePattern&lt;nnsimple::ReluOp&gt;::OpRewritePattern;
   LogicalResult matchAndRewrite(nnsimple::ReluOp reluOp,
                                 PatternRewriter &amp;rewriter) const final {
-    if (!reluOp.getResult().hasOneUse())
+    if (!reluOp.getOperand().hasOneUse())
       return failure();
     auto addOp = dyn_cast&lt;AddOp&gt;(*reluOp.getOperand().getDefiningOp());
     if (!addOp)
@@ -1919,6 +1925,7 @@ public:
 <table class="wrapfirst">
   <tr><th>In the code</th><th>What it does</th></tr>
   <tr><td><code>OpRewritePattern&lt;nnsimple::ReluOp&gt;</code></td><td>A pattern that starts from a relu.</td></tr>
+  <tr><td><code>reluOp.getOperand()<wbr>.hasOneUse()</code></td><td>The operand of the relu is the value that the add produced. The pattern goes on only if this relu is the one user of that value, because the pattern removes the add. This is the line that section 3.1 changed. The repository has <code>reluOp.getResult()</code> here. With that check, an add that has a second user is removed too, and the verifier stops with <code>null operand found</code>.</td></tr>
   <tr><td><code>getDefiningOp()</code>, <code>dyn_cast&lt;AddOp&gt;</code></td><td>Go from the relu's operand to the operation that produced it, and ask “is it an add?” <code>dyn_cast</code> is LLVM's checked downcast.</td></tr>
   <tr><td><code>FusedAddReluOp::create(…)</code></td><td>Build the new operation from the operands of the add. <code>create</code> is a generated function (section 3.4). This is the MLIR counterpart of the <code>IRBuilder</code> calls in section 1.7.</td></tr>
   <tr><td><code>replaceOp</code>, <code>eraseOp</code></td><td>Point the users of the relu at the new operation, and remove the old add.</td></tr>

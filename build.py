@@ -8,7 +8,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 REPO = ROOT.parent / "nnsimple-exercises"
-EDITED = "nnsimple-opt/nnsimple-opt.cpp"  # section 3.1 of the guide turns on one line of this file
+EDITED = {  # section 3.1 of the guide changes one line in each of these files
+    "nnsimple-opt/nnsimple-opt.cpp": "\n  registerAllDialects(registry);",
+    "lib/NNSimple/NNSimplePasses.cpp": "if (!reluOp.getOperand().hasOneUse())",
+}
 PARTS = ["intro.html", "part0.html", "part1.html", "part2.html", "part3.html", "part4.html", "part5.html"]
 LANG = {".c": "c", ".cpp": "cpp", ".h": "cpp", ".inc": "cpp", ".ll": "llvm", ".mlir": "mlir", ".td": "tablegen", ".s": "asm"}
 BADGE = {"ran": "ran here", "example": "example file", "repo": "nnsimple repo"}
@@ -125,11 +128,12 @@ def expand(match):
 def main():
     dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"],
                            check=True, capture_output=True, text=True).stdout.splitlines()
-    dirty = [line for line in dirty if line[3:] != EDITED]
+    dirty = [line for line in dirty if line[3:] not in EDITED]
     if dirty:
         fail(f"{REPO} has local changes; repo snippets would not match the commit")
-    if "\n  registerAllDialects(registry);" not in (REPO / EDITED).read_text():
-        fail(f"{EDITED} does not have the change of section 3.1 (run run_examples.py first)")
+    for path, changed in EDITED.items():
+        if changed not in (REPO / path).read_text():
+            fail(f"{path} does not have the change of section 3.1 (run run_examples.py first)")
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             check=True, capture_output=True, text=True).stdout.strip()
     body = "\n".join((ROOT / "src" / name).read_text() for name in PARTS)
